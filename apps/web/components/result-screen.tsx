@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Badge, Button, Card, Progress, Spinner, Tabs, TabsList, TabsTrigger, TabsContent, cn } from "@pixel3d/ui";
 import type { FireCase } from "@/lib/cases";
 import { api, cellsOf, problemsOf, type ResultRow } from "@/lib/api";
@@ -63,7 +64,7 @@ export function ResultScreen({ fire, result: initial, onRestart }: { fire: FireC
   const claudeCalls = blocks.filter((b) => b.type === "agent").length;
 
   return (
-    <aside className="hud fixed top-24 bottom-6 left-6 flex w-[460px] max-w-[calc(100vw-3rem)] flex-col">
+    <aside className="hud fixed top-24 bottom-6 left-6 flex w-[600px] max-w-[calc(100vw-3rem)] flex-col">
       <Card face="ink" className="min-h-0 flex-1 gap-5 p-6">
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3">
@@ -227,16 +228,26 @@ function ThePlan({ result, trace }: { result: ResultRow; trace: Trace | null }) 
   const power = cells.filter((c) => c.kind === "utility").slice(0, 4);
   const p = trace?.payload;
   const [briefOpen, setBriefOpen] = React.useState(false);
+  const [pdf, setPdf] = React.useState<PdfDoc | null>(null);
   const brief = (p?.brief || "").split(/\n\s*\n/).filter(Boolean);
   const mapFile = trace?.files.find((f) => /^field_map_/.test(f.name));
   const mapHref = trace?.runId && mapFile ? `/api/files/${trace.runId}/${mapFile.id}` : null;
 
   return (
     <div className="flex flex-col gap-6">
-      {mapHref && (
-        <Section title="Field map">
-          <iframe src={mapHref} title="Field map" className="h-80 w-full bg-white" />
-          <a href={mapHref} target="_blank" rel="noreferrer" className="self-start text-base font-bold underline underline-offset-4">Open full screen</a>
+      {trace?.runId && trace.files.some((f) => /\.pdf$/i.test(f.name)) && (
+        <Section title="The plan, as documents">
+          <ul className="flex flex-col gap-2">
+            {trace.files.filter((f) => /\.pdf$/i.test(f.name)).map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-3 bg-white/5 px-3 py-2.5">
+                <span className="min-w-0 truncate text-lg font-bold">{fileLabel(f.name).replace(/ \(PDF\)$/, "")}</span>
+                <span className="flex shrink-0 gap-2">
+                  <Button size="sm" onClick={() => setPdf({ title: fileLabel(f.name).replace(/ \(PDF\)$/, ""), src: `/api/files/${trace.runId}/${f.id}?inline=1`, download: `/api/files/${trace.runId}/${f.id}`, name: f.name })}>Open PDF</Button>
+                  <Button asChild variant="secondary" size="sm"><a href={`/api/files/${trace.runId}/${f.id}`} download={f.name}>Download</a></Button>
+                </span>
+              </li>
+            ))}
+          </ul>
         </Section>
       )}
       <CellList title="Search here first" tone="bg-pink" cells={rescue} />
@@ -283,10 +294,10 @@ function ThePlan({ result, trace }: { result: ResultRow; trace: Trace | null }) 
               </ul>
             </Section>
           )}
-          {trace.runId && trace.files.length > 0 && (
-            <Section title="Files">
+          {trace.runId && trace.files.some((f) => !/\.pdf$/i.test(f.name)) && (
+            <Section title="Other files">
               <div className="flex flex-wrap gap-2">
-                {trace.files.map((f) => (
+                {trace.files.filter((f) => !/\.pdf$/i.test(f.name)).map((f) => (
                   <Button key={f.id} asChild variant="secondary" size="sm">
                     <a href={`/api/files/${trace.runId}/${f.id}`} {...(/\.html$/.test(f.name) ? { target: "_blank", rel: "noreferrer" } : { download: f.name })}>{fileLabel(f.name)}</a>
                   </Button>
@@ -297,6 +308,7 @@ function ThePlan({ result, trace }: { result: ResultRow; trace: Trace | null }) 
           <FieldCrews runKey={result.run_key} mapHref={mapHref} />
         </>
       )}
+      {pdf && <PdfModal doc={pdf} onClose={() => setPdf(null)} />}
     </div>
   );
 }
@@ -488,4 +500,33 @@ function fileLabel(name: string) {
   const base = name.replace(/_[a-z0-9]+(-[a-z0-9]+)*-\d{4}-\d{14}\.\w+$/, "").replace(/_/g, " ");
   const nice: Record<string, string> = { "recovery plan": "Recovery plan", "field tasks": "Field tasks", "sms checkins": "Text check-ins", "fema ia prefill": "FEMA forms", "field map": "Field map" };
   return `${nice[base] || base} (${ext})`;
+}
+
+/* ---------------------------------------------------------------- full-screen PDF viewer */
+
+interface PdfDoc { title: string; src: string; download: string; name: string }
+
+/** A plan PDF, full screen inside the app (browser PDF viewer in a frame). Esc or Close shuts it. */
+function PdfModal({ doc, onClose }: { doc: PdfDoc; onClose: () => void }) {
+  React.useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [onClose]);
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={doc.title} className="fixed inset-0 z-[60] flex flex-col bg-black/85 p-4 backdrop-blur-sm sm:p-6" style={{ animation: "fadein 200ms ease-out" }} onClick={onClose}>
+      <div className="flex items-center justify-between gap-4 pb-3" onClick={(e) => e.stopPropagation()}>
+        <h2 className="truncate text-2xl font-extrabold text-white">{doc.title}</h2>
+        <div className="flex shrink-0 gap-2">
+          <Button asChild variant="secondary" size="sm"><a href={doc.download} download={doc.name}>Download</a></Button>
+          <Button size="sm" onClick={onClose}>Close</Button>
+        </div>
+      </div>
+      <iframe title={doc.title} src={doc.src} className="min-h-0 w-full flex-1 border-0 bg-white" onClick={(e) => e.stopPropagation()} />
+    </div>,
+    document.body
+  );
 }

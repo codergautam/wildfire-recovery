@@ -444,8 +444,13 @@ const server = http.createServer(async (req, res) => {
       if (!CFG.key) throw httpErr(503, 'SIM_API_KEY is not set');
       const r = await fetch(`${CFG.base}/api/v2/workflows/${CFG.agentWf}/runs/${fm[1]}/files/${fm[2]}`, { headers: { 'X-API-Key': CFG.key } });
       if (!r.ok) throw httpErr(r.status, 'file download failed: HTTP ' + r.status);
-      const type = r.headers.get('content-type') || 'application/octet-stream';
-      res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': /^text\/html/.test(type) ? 'inline' : r.headers.get('content-disposition') || 'attachment' });
+      const disp = r.headers.get('content-disposition') || 'attachment';
+      const name = (disp.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i) || [])[1] || '';
+      let type = r.headers.get('content-type') || 'application/octet-stream';
+      if (/\.pdf$/i.test(name)) type = 'application/pdf';
+      // ?inline=1 opens PDFs in the browser instead of downloading them; HTML (the field map) always opens
+      const inline = url.searchParams.get('inline') === '1' || /^text\/html/.test(type);
+      res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': inline ? `inline${name ? `; filename="${name}"` : ''}` : disp });
       res.end(Buffer.from(await r.arrayBuffer()));
       return;
     }

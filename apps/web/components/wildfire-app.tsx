@@ -215,7 +215,7 @@ function MapStage({ chosen, setChosen, step, rings, result, buildings }: { chose
     if (!chosen || step === "learn") return { kind: "overview", center: CALIFORNIA, zoom: 4.8, padLeft: step === "learn" ? 0 : wide ? 560 : 0, padRight: step === "learn" && wide ? 600 : 0 };
     if (step === "pick") return { kind: "fire", center: { lat: chosen.lat, lon: chosen.lon }, zoom: 9, pitch: 35, padRight: wide ? 420 : 0 };
     // run: the panel sits on the right; result: on the left
-    return { kind: "area", rings, cells, center: { lat: chosen.lat, lon: chosen.lon }, padRight: step === "run" && wide ? 480 : 40, padLeft: step === "result" && wide ? 460 : 40 };
+    return { kind: "area", rings, cells, center: { lat: chosen.lat, lon: chosen.lon }, padRight: step === "run" && wide ? 480 : 40, padLeft: step === "result" && wide ? 640 : 40 };
   }, [chosen, step, rings, cells, wide]);
 
   return (
