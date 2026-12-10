@@ -1,17 +1,16 @@
 "use client";
 import * as React from "react";
 import {
-  Badge, Button, Card, Stepper, Switch, Label, Progress, Spinner,
+  Badge, Button, Card, Input, Switch, Label, Progress, Spinner,
   Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
   Sheet, SheetContent, SheetTitle, Tabs, TabsList, TabsTrigger, TabsContent, cn,
 } from "@pixel3d/ui";
 import { Globe, type GlobeFire } from "./globe";
 import { BurnMap, type MapCell } from "./burn-map";
-import { BREAKS, CASES, STAGES, caseOverrides, stageWords, type FireCase } from "@/lib/cases";
+import { BREAKS, CASES, SIM_BLOCKS, caseOverrides, catalogCase, liveCase, type CatalogFire, type FireCase } from "@/lib/cases";
 import { api, cellsOf, f1, fixedCount, knewCount, lessonCount, problemsOf, type ResultRow } from "@/lib/api";
 
 type Step = "pick" | "run" | "result" | "learn";
-const STEPS: Step[] = ["pick", "run", "result", "learn"];
 const CALIFORNIA = { lat: 37.3, lon: -119.6 };
 
 interface LiveFire { name: string; acres: number | null; contained: number | null; state: string; lat: number; lon: number }
@@ -53,19 +52,19 @@ export function WildfireApp() {
     <main className="relative h-dvh w-full">
       {showMap ? (
         <ResultMap chosen={chosen!} rings={rings} result={step === "result" ? result : null} />
-      ) : (
+      ) : chosen || step === "learn" ? (
         <GlobeStage chosen={chosen} setChosen={setChosen} step={step} />
-      )}
+      ) : null}
 
-      <header className="hud fixed inset-x-0 top-0 flex items-center justify-between gap-6 px-6 py-5">
+      <header className="hud fixed top-0 right-0 left-0 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10">
         <button className="cursor-pointer text-left" onClick={restart}>
-          <span className="block text-2xl font-extrabold tracking-tight">Wildfire Recovery</span>
-          <span className="block text-base font-bold text-on-lid-soft">Plans the response to a fire, fixes bad data, and learns from every run</span>
+          <span className="block text-2xl font-extrabold tracking-tight">California Wildfire Recovery</span>
+          <span className="block text-base font-bold text-on-lid-soft">A Sim agent that plans the response and learns from every fire</span>
         </button>
-        <Stepper className="hidden max-w-xl lg:flex" steps={["Pick a fire", "Agent works", "The plan", "Did it learn?"]} current={STEPS.indexOf(step)} />
       </header>
 
-      {step === "pick" && (
+      {step === "pick" && !chosen && <SearchStart onPick={setChosen} />}
+      {step === "pick" && chosen && (
         <PickPanels
           chosen={chosen}
           setChosen={setChosen}
@@ -103,46 +102,122 @@ function useLive() {
   };
 }
 
+/* ---------------------------------------------------------------- start: search any fire */
+
+let catalogMemo: Promise<CatalogFire[]> | null = null;
+const loadCatalog = () => (catalogMemo ||= api<{ fires: CatalogFire[] }>("/api/fires/catalog").then((d) => d.fires).catch((e) => { catalogMemo = null; throw e; }));
+
+function SearchStart({ onPick }: { onPick: (c: FireCase) => void }) {
+  const [fires, setFires] = React.useState<CatalogFire[] | null>(null);
+  const [err, setErr] = React.useState(false);
+  const [q, setQ] = React.useState("");
+  const [hi, setHi] = React.useState(0);
+  const { burning } = useCaFires();
+  React.useEffect(() => void loadCatalog().then(setFires).catch(() => setErr(true)), []);
+
+  const matches = React.useMemo(() => {
+    const list: FireCase[] = [
+      ...burning.filter((b) => !q || b.name.toLowerCase().includes(q.toLowerCase())),
+      ...(fires || []).filter((f) => {
+        if (!q.trim()) return true;
+        const t = q.toLowerCase().trim();
+        return `${f.name} ${f.year} ${f.county}`.toLowerCase().includes(t);
+      }).map(catalogCase),
+    ];
+    return list.slice(0, 8);
+  }, [fires, burning, q]);
+  React.useEffect(() => setHi(0), [q]);
+
+  return (
+    <section className="hud fixed inset-0 flex items-start justify-center px-6 pt-[18vh]">
+      <div className="flex w-full max-w-2xl flex-col gap-6">
+        <div>
+          <h1 className="text-5xl font-extrabold tracking-tight">Pick a California fire</h1>
+          <p className="mt-3 text-lg text-on-lid-soft">
+            {fires ? `${fires.length} fires with CAL FIRE building inspections.` : err ? "Couldn't reach CAL FIRE. Try again." : "Loading CAL FIRE's fire list…"}
+          </p>
+        </div>
+        <div className="flex flex-col gap-3">
+          <Input
+            autoFocus
+            aria-label="Search fires"
+            placeholder="Camp, Tubbs, Eaton, Sonoma 2020…"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(matches.length - 1, h + 1)); }
+              if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+              if (e.key === "Enter" && matches[hi]) onPick(matches[hi]);
+            }}
+            className="text-xl"
+          />
+          {matches.length > 0 && (
+            <Panel className="gap-0 p-2">
+              <ul role="listbox">
+                {matches.map((c, i) => (
+                  <li key={c.id} role="option" aria-selected={i === hi}>
+                    <button
+                      className={cn("flex w-full cursor-pointer items-center justify-between gap-4 px-4 py-3 text-left", i === hi ? "bg-white/15" : "hover:bg-white/10")}
+                      onMouseEnter={() => setHi(i)}
+                      onClick={() => onPick(c)}
+                    >
+                      <span className="truncate text-lg font-bold">
+                        {c.name} <span className="font-medium text-on-lid-soft">{c.year}{c.place ? ` · ${c.place}` : ""}</span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2 text-base tabular-nums text-on-lid-soft">
+                        {c.live ? <Badge tone="butter">Burning · {fmtAcres(c.live.acres)}</Badge> : `${fmtNum(c.buildings)} buildings inspected`}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------- step 1: the globe */
 
+/** Only fires the agent can actually run: ones with published CAL FIRE building inspections. */
+function useCaFires() {
+  const [catalog, setCatalog] = React.useState<FireCase[]>([]);
+  React.useEffect(() => void loadCatalog().then((f) => setCatalog(f.map(catalogCase))).catch(() => {}), []);
+  const burning: FireCase[] = [];
+  return { burning, all: catalog };
+}
+
 function GlobeStage({ chosen, setChosen, step }: { chosen: FireCase | null; setChosen: (c: FireCase) => void; step: Step }) {
-  const { live, peekAt } = useLive();
+  const { all: base } = useCaFires();
+  const all = React.useMemo(() => (chosen && !base.some((c) => c.id === chosen.id) ? [...base, chosen] : base), [base, chosen]);
   const [hover, setHover] = React.useState<{ f: GlobeFire; x: number; y: number } | null>(null);
   const labels = React.useRef<Record<string, HTMLElement | null>>({});
-
+  const byId = React.useMemo(() => Object.fromEntries(all.map((c) => [c.id, c])), [all]);
   const fires: GlobeFire[] = React.useMemo(
-    () => [
-      ...live.map((f, i) => ({ id: "live-" + i, name: f.name, lat: f.lat, lon: f.lon, acres: f.acres })),
-      ...CASES.map((c) => ({ id: c.id, name: c.name, lat: c.lat, lon: c.lon, pickable: true })),
-    ],
-    [live]
+    () => all.map((c) => ({ id: c.id, name: c.name, lat: c.lat, lon: c.lon, acres: c.live?.acres, pickable: !c.live })),
+    [all]
   );
-  const liveById = React.useMemo(() => Object.fromEntries(live.map((f, i) => ["live-" + i, f])), [live]);
-  const caseById = React.useMemo(() => Object.fromEntries(CASES.map((c) => [c.id, c])), []);
   const pick = (id: string) => {
-    if (step === "pick" && caseById[id]) setChosen(caseById[id]);
+    if (step === "pick" && byId[id]) setChosen(byId[id]);
   };
-  const focus = chosen ? { lat: chosen.lat, lon: chosen.lon } : peekAt || CALIFORNIA;
-  const dist = step === "run" || step === "result" ? 1.15 : chosen ? 1.45 : peekAt ? 1.7 : 1.75;
-  const hl = hover ? liveById[hover.f.id] : null;
-  const hc = hover ? caseById[hover.f.id] : null;
+  const focus = chosen ? { lat: chosen.lat, lon: chosen.lon } : CALIFORNIA;
+  const dist = step === "run" || step === "result" ? 1.15 : chosen ? 1.45 : 1.62;
+  const hc = hover ? byId[hover.f.id] : null;
 
   return (
     <>
-      <Globe shift={step === "pick" ? 200 : step === "learn" ? -280 : step === "run" ? -190 : 210} fires={fires} focus={focus} focusDistance={dist} selectedId={chosen?.id} onPick={(f) => pick(f.id)} onHover={(f, x, y) => setHover(f ? { f, x, y } : null)} labelRefs={labels} />
+      <Globe shift={chosen && step === "pick" ? -200 : 0} fires={fires} focus={focus} focusDistance={dist} selectedId={chosen?.id} onPick={(f) => pick(f.id)} onHover={(f, x, y) => setHover(f ? { f, x, y } : null)} labelRefs={labels} />
       <div className="hud fixed inset-0" style={{ pointerEvents: "none" }}>
         {chosen && step === "pick" && (
           <div ref={(el) => void (labels.current[chosen.id] = el)} className="absolute top-0 left-0" style={{ opacity: 0 }}>
             <div className="translate-x-4 -translate-y-11"><Badge tone="pink">{chosen.name}</Badge></div>
           </div>
         )}
-        {hover && (hl || hc) && hover.f.id !== chosen?.id && (
+        {hover && hc && hover.f.id !== chosen?.id && (
           <div className="absolute top-0 left-0" style={{ transform: `translate(${hover.x + 14}px, ${hover.y - 18}px)` }}>
-            {hl ? (
-              <Badge tone="butter">{titleCase(hl.name)} · {fmtAcres(hl.acres)}{hl.contained != null ? ` · ${Math.round(hl.contained)}% contained` : ""}</Badge>
-            ) : (
-              <Badge tone="pink">{hc!.name} {hc!.year}</Badge>
-            )}
+            <Badge tone={hc.live ? "butter" : "paper"}>{hc.name} {hc.live ? `· burning · ${fmtAcres(hc.live.acres)}` : hc.year}</Badge>
           </div>
         )}
       </div>
@@ -153,53 +228,11 @@ function GlobeStage({ chosen, setChosen, step }: { chosen: FireCase | null; setC
 function PickPanels({
   chosen, setChosen, onStart, onLast,
 }: { chosen: FireCase | null; setChosen: (c: FireCase | null) => void; onStart: (defects: string[]) => void; onLast: (r: ResultRow) => void }) {
-  const { live, peek } = useLive();
   const [results, setResults] = React.useState<ResultRow[]>([]);
   React.useEffect(() => void api<ResultRow[]>("/api/results").then(setResults).catch(() => {}), []);
-  const acres = live.reduce((s, f) => s + (f.acres || 0), 0);
-  const runsOf = (id: string) => results.filter((r) => r.case_id === id).length;
 
   return (
     <>
-      <aside className="hud fixed top-28 bottom-6 left-6 flex w-[380px] flex-col gap-6">
-        <Panel className="min-h-0 flex-[1.2]">
-          <div>
-            <h2 className="text-xl font-extrabold">Fires the agent can run</h2>
-            <p className="text-base text-on-lid-soft">Past California fires with public CAL FIRE damage inspections, so each plan can be graded.</p>
-          </div>
-          <ul className="-mx-2 flex min-h-0 flex-col overflow-y-auto">
-            {CASES.map((c) => (
-              <li key={c.id}>
-                <button
-                  className={cn("flex w-full cursor-pointer items-center justify-between gap-3 px-2 py-2 text-left hover:bg-white/10", chosen?.id === c.id && "bg-white/15")}
-                  onClick={() => { peek(null); setChosen(c); }}
-                >
-                  <span className="truncate text-base font-bold">{c.name} <span className="font-medium text-on-lid-soft">{c.year}</span></span>
-                  <span className="shrink-0 text-base text-on-lid-soft">{runsOf(c.id) ? `${runsOf(c.id)} past runs` : c.place}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel className="min-h-0 flex-1">
-          <div>
-            <h2 className="text-xl font-extrabold">Burning in the US now</h2>
-            <p className="text-base text-on-lid-soft">
-              {live.length ? `${live.length} wildfires, ${fmtNum(Math.round(acres))} acres. Live from NIFC. View only: damage data comes after inspections.` : "Loading live fires…"}
-            </p>
-          </div>
-          <ul className="-mx-2 flex min-h-0 flex-col overflow-y-auto">
-            {live.slice(0, 15).map((f, i) => (
-              <li key={i}>
-                <button className="flex w-full cursor-pointer items-center justify-between gap-3 px-2 py-1.5 text-left hover:bg-white/10" onClick={() => { setChosen(null); peek(f); }}>
-                  <span className="truncate text-base font-bold">{titleCase(f.name)} <span className="font-medium text-on-lid-soft">{f.state.replace("US-", "")}</span></span>
-                  <span className="shrink-0 text-base tabular-nums text-on-lid-soft">{fmtAcres(f.acres)}{f.contained != null ? ` · ${Math.round(f.contained)}%` : ""}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      </aside>
       {chosen && <PickCard key={chosen.id} chosen={chosen} last={results.find((r) => r.case_id === chosen.id) || null} onStart={onStart} onBack={() => setChosen(null)} onLast={onLast} />}
     </>
   );
@@ -208,17 +241,21 @@ function PickPanels({
 function PickCard({
   chosen, last, onStart, onBack, onLast,
 }: { chosen: FireCase; last: ResultRow | null; onStart: (defects: string[]) => void; onBack: () => void; onLast: (r: ResultRow) => void }) {
-  const [breakOn, setBreakOn] = React.useState(true);
+  const [breakOn, setBreakOn] = React.useState(!chosen.live);
   const [breakId, setBreakId] = React.useState(BREAKS[0].id);
   return (
-    <section className="hud fixed right-6 bottom-6 w-full max-w-md">
+    <section className="hud fixed right-6 bottom-6 w-full max-w-sm">
       <Panel>
         <div>
-          <h2 className="text-2xl font-extrabold">{chosen.name}, {chosen.year}</h2>
-          <p className="text-base text-on-lid-soft">{chosen.place}. The agent pulls real building, census and map data for this fire, then writes a response plan on its own.</p>
+          <h2 className="text-2xl font-extrabold">{chosen.name}</h2>
+          <p className="text-base text-on-lid-soft">
+            {chosen.live
+              ? `${fmtAcres(chosen.live.acres)}${chosen.live.contained != null ? `, ${Math.round(chosen.live.contained)}% contained` : ""}. No building inspections yet.`
+              : `${chosen.place ? chosen.place + ", " : ""}${chosen.year}${chosen.buildings ? ` · ${fmtNum(chosen.buildings)} buildings inspected` : ""}`}
+          </p>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="break" className="text-lg font-bold">Break the data first</Label>
+          <Label htmlFor="break" className="text-lg font-bold">Break the data</Label>
           <Switch id="break" checked={breakOn} onCheckedChange={setBreakOn} />
         </div>
         {breakOn && (
@@ -227,24 +264,26 @@ function PickCard({
             <SelectContent>{BREAKS.map((b) => <SelectItem key={b.id} value={b.id}>{b.label}</SelectItem>)}</SelectContent>
           </Select>
         )}
-        <Button size="lg" onClick={() => onStart(breakOn ? [breakId] : [])}>Start the agent</Button>
+        <Button size="lg" onClick={() => onStart(breakOn ? [breakId] : [])}>Run in Sim</Button>
         <div className="flex justify-between">
-          <Button variant="ghost" size="sm" onClick={onBack}>Back</Button>
-          {last && <Button variant="ghost" size="sm" onClick={() => onLast(last)}>See its last plan</Button>}
+          <Button variant="ghost" size="sm" onClick={onBack}>Change fire</Button>
+          {last && <Button variant="ghost" size="sm" onClick={() => onLast(last)}>Last run</Button>}
         </div>
       </Panel>
     </section>
   );
 }
 
-/* ---------------------------------------------------------------- step 2: the agent works */
+/* ---------------------------------------------------------------- step 2: the Sim workflow runs */
 
-const TYPICAL_MS = 110_000;
+const startedRuns = new WeakMap<RunReq, Promise<Job>>();
+const SIM_URL = "https://www.sim.ai/workspace/5b28bdca-7281-4829-8cb7-5d8c01ddea0b/w/e7d0e221-b0e9-4258-a373-79e466b0998a";
+const TOTAL_S = SIM_BLOCKS.reduce((s, b) => s + b.s, 0);
 
 function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRow) => void; onCancel: () => void }) {
   const [job, setJob] = React.useState<Job | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
-  const [stage, setStage] = React.useState("Start");
+  const [spans, setSpans] = React.useState<{ name: string; status: string; durationMs?: number }[]>([]);
   const [now, setNow] = React.useState(Date.now());
   const started = React.useRef(Date.now());
   const done = React.useRef(onDone);
@@ -254,7 +293,10 @@ function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRo
     let alive = true;
     started.current = Date.now();
     const body = { case_id: req.fire.id, inject_defect: req.defects, max_structures: 500, use_lessons: true, case_overrides: caseOverrides(req.fire) };
-    api<Job>("/api/runs", { method: "POST", body: JSON.stringify(body) }).then((j) => alive && setJob(j)).catch((e) => alive && setErr(e.message));
+    // one POST per request object, even when React runs this effect twice in dev
+    let p = startedRuns.get(req);
+    if (!p) { p = api<Job>("/api/runs", { method: "POST", body: JSON.stringify(body) }); startedRuns.set(req, p); }
+    p.then((j) => alive && setJob(j)).catch((e) => alive && setErr(e.message));
     return () => void (alive = false);
   }, [req]);
 
@@ -272,48 +314,68 @@ function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRo
           if (alive) done.current(r);
           return;
         }
-        const live = await api<{ stages: { name: string }[] }>(`/api/live/${job.id}`).catch(() => ({ stages: [] }));
-        const cur = live.stages[live.stages.length - 1];
-        if (alive && cur?.name) setStage(cur.name);
+        const live = await api<{ stages: { name: string; status: string; durationMs?: number }[] }>(`/api/live/${job.id}`).catch(() => ({ stages: [] }));
+        if (alive && live.stages.length) setSpans(live.stages);
       } catch { /* keep polling */ }
-      if (alive) timer = setTimeout(tick, 2500);
+      if (alive) timer = setTimeout(tick, 2000);
     };
-    timer = setTimeout(tick, 2500);
+    timer = setTimeout(tick, 2000);
     return () => { alive = false; clearTimeout(timer); };
   }, [job]);
 
   React.useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 500);
+    const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
   }, []);
 
-  const elapsed = now - started.current;
-  const byTime = Math.min(STAGES.length - 1, Math.floor((elapsed / TYPICAL_MS) * STAGES.length));
-  const idx = Math.max(byTime, STAGES.indexOf(stageWords(stage)));
+  const elapsed = (now - started.current) / 1000;
+  // which block is running: real spans from Sim when it reports them, otherwise typical timings
+  const real = new Map(spans.map((s) => [s.name, s]));
+  let acc = 0;
+  const rows = SIM_BLOCKS.map((b) => {
+    const r = real.get(b.name);
+    const startAt = acc;
+    acc += b.s * 1.15;
+    const state = r ? (r.status === "success" ? "done" : r.status === "error" ? "error" : "running") : elapsed > acc ? "done" : elapsed >= startAt ? "running" : "waiting";
+    return { ...b, state, ms: r?.durationMs };
+  });
+  if (!rows.some((r) => r.state === "running") && elapsed < TOTAL_S * 3) {
+    const last = [...rows].reverse().find((r) => r.state === "done");
+    const i = last ? rows.indexOf(last) : -1;
+    if (i < rows.length - 1) rows[i + 1].state = "running";
+    else rows[i].state = "running";
+  }
   const broke = BREAKS.find((b) => req.defects.includes(b.id));
 
   return (
-    <section className="hud fixed top-28 right-6 bottom-6 flex w-full max-w-sm flex-col">
-      <Panel className="min-h-0">
+    <section className="hud fixed top-24 right-6 bottom-6 flex w-full max-w-md flex-col">
+      <Panel className="min-h-0 gap-4">
         {err ? (
           <>
-            <h2 className="text-2xl font-extrabold">The run didn&apos;t finish</h2>
+            <h2 className="text-2xl font-extrabold">The run stopped</h2>
             <p className="text-base">{err}</p>
-            <Button onClick={onCancel}>Back to the globe</Button>
+            <Button onClick={onCancel}>Back</Button>
           </>
         ) : (
           <>
             <div className="flex items-baseline justify-between gap-4">
-              <h2 className="text-2xl font-extrabold">{req.fire.name}</h2>
-              <span className="text-lg font-bold tabular-nums text-on-lid-soft">{fmtTime(elapsed)}</span>
+              <h2 className="text-xl font-extrabold">{req.fire.name} · running in Sim</h2>
+              <span className="text-lg font-bold tabular-nums text-on-lid-soft">{fmtTime(elapsed * 1000)}</span>
             </div>
-            <p className="text-base text-on-lid-soft">
-              {broke ? `We broke the data: ${broke.label.toLowerCase()}. It has to notice and fix that on its own.` : "Clean data. Runs on its own in about two minutes."}
-            </p>
-            <Progress value={Math.min(96, (elapsed / TYPICAL_MS) * 100)} />
-            <div className="min-h-0 overflow-y-auto">
-              <Stepper orientation="vertical" steps={STAGES} current={idx} className="[&_li]:min-h-14" />
-            </div>
+            {broke && <p className="text-base text-on-lid-soft">Data broken on purpose: {broke.label.toLowerCase()}.</p>}
+            <ol className="-mx-2 flex min-h-0 flex-col overflow-y-auto">
+              {rows.map((b) => (
+                <li key={b.name} className={cn("flex items-center gap-3 px-2 py-1.5", b.state === "running" && "bg-white/10", b.state === "waiting" && "opacity-45")}>
+                  <span className={cn("size-3 shrink-0", b.state === "done" ? "bg-lime" : b.state === "running" ? "animate-pulse bg-pink" : b.state === "error" ? "bg-tomato" : "bg-white/30")} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-base font-bold">{b.name}</span>
+                    {b.state === "running" && <span className="block text-sm text-on-lid-soft">{b.does}</span>}
+                  </span>
+                  <span className={cn("shrink-0 px-2 text-sm font-extrabold", b.kind === "Claude" ? "bg-pink text-ink" : "bg-white/10")}>{b.kind}</span>
+                </li>
+              ))}
+            </ol>
+            <a href={SIM_URL} target="_blank" rel="noreferrer" className="text-base font-bold underline underline-offset-4">Open the workflow in Sim</a>
           </>
         )}
       </Panel>

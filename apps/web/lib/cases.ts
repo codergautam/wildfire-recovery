@@ -8,6 +8,10 @@ export interface FireCase {
   year: number;
   /** CAL FIRE damage inspection layer; set for fires beyond the two built into the agent */
   structures_url?: string;
+  /** burning right now: no inspections published yet */
+  live?: { acres: number | null; contained: number | null };
+  buildings?: number;
+  county?: string;
 }
 
 const DINS = (svc: string) => `https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/arcgis/rest/services/${svc}/FeatureServer/0/query`;
@@ -25,8 +29,35 @@ export const CASES: FireCase[] = [
   { id: "dixie-2021", fire: "Dixie", name: "Dixie Fire", place: "Plumas & Butte", lat: 40.25, lon: -121.011, year: 2021, structures_url: DINS("Dixie2021_DINS_Public_View") },
 ];
 
+// Burning fires have no inspection layer yet; the agent then works from the outline, census and facilities.
+const NO_INSPECTIONS = DINS("DINS_not_yet_published");
 export const caseOverrides = (c: FireCase) =>
-  c.structures_url ? { fire: c.fire, year: c.year, state: "US-CA", structures_url: c.structures_url } : {};
+  c.live ? { fire: c.fire, year: c.year, state: "US-CA", structures_url: NO_INSPECTIONS }
+  : c.structures_url ? { fire: c.fire, year: c.year, state: "US-CA", structures_url: c.structures_url } : {};
+
+export function liveCase(f: { name: string; lat: number; lon: number; acres: number | null; contained: number | null; started?: number }): FireCase {
+  const year = f.started ? new Date(f.started).getUTCFullYear() : new Date().getUTCFullYear();
+  const name = f.name.toLowerCase().replace(/(^|\s)\S/g, (m) => m.toUpperCase());
+  return { id: `${f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${year}`, fire: f.name, name: `${name} Fire`, place: "", lat: f.lat, lon: f.lon, year, live: { acres: f.acres, contained: f.contained } };
+}
+
+/** The Sim workflow's blocks in run order, with typical seconds (from a real run) and what each does. */
+export const SIM_BLOCKS: { name: string; kind: "Claude" | "Code" | "Table"; s: number; does: string }[] = [
+  { name: "Load Lessons", kind: "Table", s: 0.1, does: "Reads what it learned from past fires" },
+  { name: "Ingest Case Data", kind: "Code", s: 17, does: "Pulls CAL FIRE, NIFC, census and OpenStreetMap data" },
+  { name: "Check Inputs", kind: "Code", s: 0.1, does: "Tests the data for known problems" },
+  { name: "Repair Plan 1", kind: "Claude", s: 7, does: "Claude diagnoses what's wrong and picks fixes" },
+  { name: "Fix and Recheck 1", kind: "Code", s: 0.1, does: "Applies the fixes, checks again" },
+  { name: "Repair Plan 2", kind: "Claude", s: 5, does: "Claude reviews anything still broken" },
+  { name: "Fix and Recheck 2", kind: "Code", s: 0.1, does: "Second round of fixes" },
+  { name: "Assess Damage", kind: "Code", s: 0.1, does: "Scores every building's damage risk" },
+  { name: "Critic Review", kind: "Claude", s: 9, does: "Claude checks its own numbers" },
+  { name: "Revise and Recheck", kind: "Code", s: 0.1, does: "Applies the critic's corrections" },
+  { name: "Write Briefing", kind: "Claude", s: 29, does: "Claude writes the brief, field tasks and texts" },
+  { name: "Geocode FEMA Candidates", kind: "Code", s: 21, does: "Finds addresses for FEMA forms" },
+  { name: "Write Case Result", kind: "Table", s: 0.3, does: "Saves the run to Sim tables" },
+  { name: "Render PDFs", kind: "Code", s: 7, does: "Renders the plan as PDFs" },
+];
 
 /** Ways to break the input data before the agent sees it (sent as inject_defect). */
 export const BREAKS = [
@@ -64,3 +95,15 @@ export const STAGE_WORDS: [RegExp, string][] = [
 ];
 export const STAGES = STAGE_WORDS.map(([, w]) => w);
 export const stageWords = (name: string) => (STAGE_WORDS.find(([re]) => re.test(name)) || STAGE_WORDS[STAGE_WORDS.length - 1])[1];
+
+export interface CatalogFire { name: string; year: number; buildings: number; county: string; lat: number; lon: number; structures_url: string }
+
+/** Any fire from the statewide CAL FIRE inspection layer. Eaton/Palisades keep the agent's own ids so past runs and lessons line up. */
+export function catalogCase(f: CatalogFire): FireCase {
+  const id = `${f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}-${f.year}`;
+  const native = CASES.find((c) => c.id === id && !c.structures_url);
+  const pretty = /fire$|cmplx$|complex$/i.test(f.name) ? f.name.replace(/Cmplx$/, "Complex") : `${f.name} Fire`;
+  return native
+    ? { ...native, buildings: f.buildings, county: f.county }
+    : { id, fire: f.name, name: pretty, place: f.county ? `${f.county} County` : "", lat: f.lat, lon: f.lon, year: f.year, structures_url: f.structures_url, buildings: f.buildings, county: f.county };
+}

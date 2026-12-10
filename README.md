@@ -53,7 +53,8 @@ packages/ui    @pixel3d/ui: sticker / pixel-art component library the UI is buil
 - Reading results:
   - `GET /api/results` and `GET /api/results/:runKey` return run results.
   - `GET /api/runlog/:runKey` and `GET /api/lessons` return the run log and lessons.
-  - `GET /api/trace/:runKey` returns the brief, SMS, tasks, FEMA forms and output files.
+  - `GET /api/trace/:runKey` returns the brief, SMS, tasks, FEMA forms and output files (including the field map HTML from `pipeline/map`).
+  - `GET /api/tracker/:runKey` returns the `wf_field_tracker` rows (ICS 204 tasks and FEMA PDA sites, with what field crews entered).
 - `GET /api/perimeter?fire=&state=&year=` returns the fire perimeter. `GET /api/files/:runId/:fileId` downloads a PDF, CSV or GeoJSON.
 
 A run takes about 2 minutes and writes rows to the team's shared Sim tables.

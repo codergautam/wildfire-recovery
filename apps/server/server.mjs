@@ -22,6 +22,8 @@ const CFG = {
     results: process.env.SIM_TABLE_RESULTS || 'tbl_c84f8f35efc44a568dd8ae66963d49de',
     runlog: process.env.SIM_TABLE_RUNLOG || 'tbl_84e583bb92574493ac5e0e48c0190d22',
     lessons: process.env.SIM_TABLE_LESSONS || 'tbl_6a7c0ef0b8684dab983a42626325fd37',
+    // field crews' status per ICS 204 task and FEMA PDA site (written by the run, edited in Sim)
+    tracker: process.env.SIM_TABLE_TRACKER || 'tbl_204add32e659462c882031111f6bbe6e',
   },
 };
 
@@ -159,7 +161,10 @@ async function traceForRunKey(runKey) {
     const m = runKey.match(/(\d{14})$/);
     const want = m ? Date.UTC(+m[1].slice(0, 4), +m[1].slice(4, 6) - 1, +m[1].slice(6, 8), +m[1].slice(8, 10), +m[1].slice(10, 12), +m[1].slice(12, 14)) : null;
     const logs = await sim('GET', `/api/v2/logs?workspaceId=${CFG.workspace}&workflowIds=${CFG.agentWf}&limit=100`);
-    const hit = want && (logs.data || []).find((l) => Math.abs(new Date(l.startedAt) - want) < 3000);
+    // runs started in the same second can collide; prefer the one that finished, then the closest start
+    const near = want ? (logs.data || []).filter((l) => Math.abs(new Date(l.startedAt) - want) < 3000) : [];
+    near.sort((a, b) => (a.status === 'failed') - (b.status === 'failed') || Math.abs(new Date(a.startedAt) - want) - Math.abs(new Date(b.startedAt) - want));
+    const hit = near[0];
     runId = hit && hit.runId;
   }
   if (!runId) return null;
@@ -181,7 +186,11 @@ async function traceForRunKey(runKey) {
   } : null;
   const stages = blocks.map((s) => ({ name: s.name, type: s.type, status: s.status, durationMs: s.durationMs || s.duration, model: s.model || null }));
   const pdf = byName('Render PDFs');
-  const files = (L.files && L.files.length ? L.files : (pdf && pdf.output && pdf.output.files) || []).filter((f) => f && f.id);
+  const fmap = byName('Render Field Map');
+  const files = [];
+  for (const f of [...(L.files && L.files.length ? L.files : (pdf && pdf.output && pdf.output.files) || []), ...((fmap && fmap.output && fmap.output.files) || [])]) {
+    if (f && f.id && !files.some((x) => x.id === f.id)) files.push({ id: f.id, name: f.name, size: f.size, type: f.type });
+  }
   const fileNames = (out0('Render PDFs') || {}).files || [];
   const out = { runId, status: L.status, totalDurationMs: L.totalDurationMs, input: L.workflowInput, payload, stages, files, fileNames, failure: L.failure || null };
   if (TERMINAL_LOG.has(L.status)) traceCache.set(runKey, out);
@@ -217,6 +226,40 @@ async function liveFires() {
   }));
   liveCache = { t: Date.now(), v: { fires, fetchedAt: new Date().toISOString() } };
   return liveCache.v;
+}
+// Every California fire CAL FIRE has published building inspections for (statewide DINS layer).
+const DINS_ALL = 'https://services1.arcgis.com/jUJYIo9tSA7EHvfZ/arcgis/rest/services/POSTFIRE_MASTER_DATA_SHARE/FeatureServer/0';
+let catalogCache = null;
+async function fireCatalog() {
+  if (catalogCache) return catalogCache;
+  const stats = [
+    { statisticType: 'count', onStatisticField: 'OBJECTID', outStatisticFieldName: 'n' },
+    { statisticType: 'avg', onStatisticField: 'LATITUDE', outStatisticFieldName: 'lat' },
+    { statisticType: 'avg', onStatisticField: 'LONGITUDE', outStatisticFieldName: 'lon' },
+    { statisticType: 'min', onStatisticField: 'INCIDENTSTARTDATE', outStatisticFieldName: 'start' },
+    { statisticType: 'max', onStatisticField: 'COUNTY', outStatisticFieldName: 'county' },
+  ];
+  const r = await fetch(`${DINS_ALL}/query?where=1%3D1&groupByFieldsForStatistics=INCIDENTNAME,INCIDENTNUM&outStatistics=${encodeURIComponent(JSON.stringify(stats))}&f=json`);
+  const j = await r.json();
+  if (j.error) throw httpErr(502, 'CAL FIRE: ' + j.error.message);
+  // merge rows that share a name and year (one fire logged under several incident numbers)
+  const by = new Map();
+  for (const f of j.features || []) {
+    const a = f.attributes;
+    if (!a.INCIDENTNAME || !a.start || !(a.lat > 30 && a.lat < 43)) continue;
+    const year = new Date(a.start).getUTCFullYear();
+    const k = a.INCIDENTNAME.trim() + '|' + year;
+    const cur = by.get(k);
+    if (cur) { const n = cur.buildings + a.n; cur.lat = (cur.lat * cur.buildings + a.lat * a.n) / n; cur.lon = (cur.lon * cur.buildings + a.lon * a.n) / n; cur.buildings = n; }
+    else by.set(k, { name: a.INCIDENTNAME.trim(), year, buildings: a.n, lat: a.lat, lon: a.lon, county: a.county || '' });
+  }
+  const fires = [...by.values()].map((f) => {
+    const where = `INCIDENTNAME='${f.name.replace(/'/g, "''")}' AND INCIDENTSTARTDATE >= DATE '${f.year}-01-01' AND INCIDENTSTARTDATE < DATE '${f.year + 1}-01-01'`;
+    // the workflow appends its own "?where=1=1…"; the trailing x= soaks that up so this filter wins
+    return { ...f, lat: +f.lat.toFixed(4), lon: +f.lon.toFixed(4), structures_url: `${DINS_ALL}/query?where=${encodeURIComponent(where)}&outSR=4326&x=` };
+  }).sort((a, b) => b.buildings - a.buildings);
+  catalogCache = { fires, count: fires.length };
+  return catalogCache;
 }
 function flattenSpans(spans, acc = []) { for (const s of spans || []) { acc.push(s); flattenSpans(s.children, acc); } return acc; }
 
@@ -275,7 +318,12 @@ const routes = [
     return rows.map(rowData);
   }],
   ['GET', /^\/api\/lessons$/, async () => (await queryAll(CFG.tables.lessons, null, [{ field: 'createdAt', direction: 'desc' }], 500)).map(rowData)],
+  ['GET', /^\/api\/tracker\/([\w.-]+)$/, async (req, m) => {
+    const rows = await queryAll(CFG.tables.tracker, { field: 'run_key', op: 'eq', value: m[1] }, [{ field: 'createdAt', direction: 'asc' }], 500);
+    return rows.map((r) => ({ ...rowData(r), _updatedAt: r.updatedAt }));
+  }],
   ['GET', /^\/api\/trace\/([\w.-]+)$/, async (req, m) => (await traceForRunKey(m[1])) || { runId: null, payload: null, stages: [], files: [] }],
+  ['GET', /^\/api\/fires\/catalog$/, async () => fireCatalog()],
   ['GET', /^\/api\/fires\/live$/, async () => liveFires()],
   ['GET', /^\/api\/perimeter$/, async (req) => { const u = new URL(req.url, 'http://x'); return perimeter(u.searchParams.get('fire'), u.searchParams.get('state'), u.searchParams.get('year')); }],
   ['GET', /^\/api\/live\/([\w-]+)$/, async (req, m) => {
@@ -297,7 +345,8 @@ const server = http.createServer(async (req, res) => {
       if (!CFG.key) throw httpErr(503, 'SIM_API_KEY is not set');
       const r = await fetch(`${CFG.base}/api/v2/workflows/${CFG.agentWf}/runs/${fm[1]}/files/${fm[2]}`, { headers: { 'X-API-Key': CFG.key } });
       if (!r.ok) throw httpErr(r.status, 'file download failed: HTTP ' + r.status);
-      res.writeHead(200, { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream', 'Content-Disposition': r.headers.get('content-disposition') || 'attachment' });
+      const type = r.headers.get('content-type') || 'application/octet-stream';
+      res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': /^text\/html/.test(type) ? 'inline' : r.headers.get('content-disposition') || 'attachment' });
       res.end(Buffer.from(await r.arrayBuffer()));
       return;
     }
