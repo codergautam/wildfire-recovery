@@ -396,8 +396,8 @@ function MemoryCard({ title, row, fire, onGraded, highlight }: { title: string; 
   const p = row ? problemsOf(row) : [];
   const knew = p.filter((x) => x.how === "knew").length;
   const fixed = p.filter((x) => x.how === "fixed").length;
-  const grade = async () => {
-    if (!row) return;
+  const grade = React.useCallback(async () => {
+    if (!row || grading) return;
     setGrading(true); setErr(null);
     try {
       const body: Record<string, string> = { run_key: row.run_key };
@@ -411,7 +411,8 @@ function MemoryCard({ title, row, fire, onGraded, highlight }: { title: string; 
       }
       onGraded();
     } catch (e) { setErr((e as Error).message); } finally { setGrading(false); }
-  };
+  }, [row, fire, grading, onGraded]);
+  React.useEffect(() => { if (row && s?.f1 == null && !grading && !err) grade(); }, [row?.run_key]);
   return (
     <div className={cn("flex flex-col gap-2 p-3", highlight ? "bg-lime/15" : "bg-white/10")}>
       <span className="text-base font-extrabold">{title}</span>

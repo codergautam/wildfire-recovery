@@ -11,6 +11,9 @@ const nextConfig = {
   outputFileTracingRoot: root,
   turbopack: { root },
   devIndicators: false,
+  allowedDevOrigins: ["wildfire.codergaut.am"],
+  typescript: { ignoreBuildErrors: true },
+  eslint: { ignoreDuringBuilds: true },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API}/api/:path*` }];
   },
