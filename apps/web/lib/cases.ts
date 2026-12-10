@@ -98,7 +98,7 @@ export const STAGE_WORDS: [RegExp, string][] = [
 export const STAGES = STAGE_WORDS.map(([, w]) => w);
 export const stageWords = (name: string) => (STAGE_WORDS.find(([re]) => re.test(name)) || STAGE_WORDS[STAGE_WORDS.length - 1])[1];
 
-export interface CatalogFire { name: string; year: number; buildings: number; county: string; lat: number; lon: number; structures_url: string }
+export interface CatalogFire { name: string; year: number; start?: number; buildings: number; county: string; lat: number; lon: number; structures_url: string }
 
 /** Any fire from the statewide CAL FIRE inspection layer. Eaton/Palisades keep the agent's own ids so past runs and lessons line up. */
 export function catalogCase(f: CatalogFire): FireCase {

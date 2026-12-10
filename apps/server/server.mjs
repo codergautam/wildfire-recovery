@@ -251,14 +251,14 @@ async function fireCatalog() {
     const year = new Date(a.start).getUTCFullYear();
     const k = a.INCIDENTNAME.trim() + '|' + year;
     const cur = by.get(k);
-    if (cur) { const n = cur.buildings + a.n; cur.lat = (cur.lat * cur.buildings + a.lat * a.n) / n; cur.lon = (cur.lon * cur.buildings + a.lon * a.n) / n; cur.buildings = n; }
-    else by.set(k, { name: a.INCIDENTNAME.trim(), year, buildings: a.n, lat: a.lat, lon: a.lon, county: a.county || '' });
+    if (cur) { const n = cur.buildings + a.n; cur.lat = (cur.lat * cur.buildings + a.lat * a.n) / n; cur.lon = (cur.lon * cur.buildings + a.lon * a.n) / n; cur.buildings = n; cur.start = Math.min(cur.start, a.start); }
+    else by.set(k, { name: a.INCIDENTNAME.trim(), year, start: a.start, buildings: a.n, lat: a.lat, lon: a.lon, county: a.county || '' });
   }
   const fires = [...by.values()].map((f) => {
     const where = `INCIDENTNAME='${f.name.replace(/'/g, "''")}' AND INCIDENTSTARTDATE >= DATE '${f.year}-01-01' AND INCIDENTSTARTDATE < DATE '${f.year + 1}-01-01'`;
     // the workflow appends its own "?where=1=1…"; the trailing x= soaks that up so this filter wins
     return { ...f, lat: +f.lat.toFixed(4), lon: +f.lon.toFixed(4), structures_url: `${DINS_ALL}/query?where=${encodeURIComponent(where)}&outSR=4326&x=` };
-  }).sort((a, b) => b.buildings - a.buildings);
+  }).sort((a, b) => b.start - a.start);
   catalogCache = { fires, count: fires.length };
   return catalogCache;
 }
