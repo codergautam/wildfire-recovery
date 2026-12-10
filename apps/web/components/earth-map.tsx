@@ -18,6 +18,8 @@ export interface EarthMapProps {
   shot: Shot;
   rings: number[][][];
   cells: MapCell[];
+  /** buildings Sim scored, [lon, lat, inside 0|1]; they pop onto the map when Sim sends them */
+  buildings?: [number, number, number][];
   /** idle = just the outline; scan = Sim is working (outline breathes); done = columns rise */
   phase: "idle" | "scan" | "done";
   onPick?: (f: GlobeFire) => void;
@@ -28,11 +30,12 @@ export interface EarthMapProps {
 }
 
 const COLORS: Record<CellKind, string> = { rescue: "#ff3d8b", utility: "#36b8ff", access: "#ffd23f" };
-const HALF_LAT = 0.0015, HALF_LON = 0.0018;
+// slim columns (a ~400 m grid cell is drawn ~200 m wide) so the ground and buildings stay readable
+const HALF_LAT = 0.0008, HALF_LON = 0.00095;
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function EarthMap(props: EarthMapProps) {
-  const { fires, selectedId, shot, rings, cells, phase } = props;
+  const { fires, selectedId, shot, rings, cells, phase, buildings = [] } = props;
   const box = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<maplibregl.Map | null>(null);
   const [loaded, setLoaded] = React.useState(false);
@@ -49,9 +52,14 @@ export function EarthMap(props: EarthMapProps) {
       zoom: "zoom" in s ? s.zoom : 4.6,
       attributionControl: { compact: true },
       maxPitch: 70,
+      maxZoom: 18,
       renderWorldCopies: false,
     });
+    // smoother, finer wheel/trackpad zoom
+    m.scrollZoom.setWheelZoomRate(1 / 320);
+    m.scrollZoom.setZoomRate(1 / 90);
     map.current = m;
+    if (process.env.NODE_ENV !== "production") (window as unknown as { __wfMap?: maplibregl.Map }).__wfMap = m;
     m.on("load", () => {
       // fires: visible from orbit, fade away as the camera reaches the burn area
       m.addSource("fires", { type: "geojson", data: firesGeo(live.current.fires, live.current.selectedId) });
@@ -65,6 +73,11 @@ export function EarthMap(props: EarthMapProps) {
       m.addLayer({ id: "burn-line", type: "line", source: "burn", paint: { "line-color": "#ff5a36", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1, 12, 2.5] } }, "fire-glow");
       m.addSource("cells", { type: "geojson", data: cellsGeo([]) });
       m.addLayer({ id: "cells", type: "fill-extrusion", source: "cells", paint: { "fill-extrusion-color": ["get", "color"], "fill-extrusion-height": 0, "fill-extrusion-opacity": 0.9 } });
+      m.addSource("bldg", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "bldg", type: "circle", source: "bldg", paint: { "circle-radius": 0, "circle-color": ["case", ["==", ["get", "inside"], 1], "#ffd23f", "#cdd1d8"], "circle-stroke-color": "#141414", "circle-stroke-width": 0.6, "circle-opacity": 0.95, "circle-pitch-alignment": "map" } }, "cells");
+      m.addSource("scan", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      m.addLayer({ id: "scan-glow", type: "line", source: "scan", paint: { "line-color": "#36b8ff", "line-width": 18, "line-blur": 14, "line-opacity": 0.55 } });
+      m.addLayer({ id: "scan", type: "line", source: "scan", paint: { "line-color": "#bfe8ff", "line-width": 2 } });
       setLoaded(true);
     });
 
@@ -118,18 +131,95 @@ export function EarthMap(props: EarthMapProps) {
     const m = map.current;
     if (!m || !loaded) return;
     const pad = { top: 90, bottom: 60, left: shot.padLeft ?? 40, right: shot.padRight ?? 40 };
-    const duration = reduced() ? 0 : 2600;
+    // always animate (the user asked for it); with reduce-motion on, a shorter, flatter glide instead of the swoop
+    const calm = reduced();
+    const duration = calm ? 1500 : 2600;
     if (shot.kind === "area") {
       const pts = shot.cells.length ? shot.cells.map((c) => [c.lon, c.lat]) : shot.rings.flat();
       if (pts.length) {
         const b = bounds(pts);
-        const cam = m.cameraForBounds(b, { padding: pad, pitch: 55, bearing: -15, maxZoom: 14 });
-        if (cam) return void m.flyTo({ ...cam, pitch: 55, bearing: -15, duration, curve: 1.6, essential: true });
+        const cam = m.cameraForBounds(b, { padding: pad, pitch: 60, bearing: -20, maxZoom: 15.5 });
+        // a touch closer than a tight fit: the burn area should fill the view
+        if (cam) return void m.flyTo({ ...cam, zoom: (cam.zoom ?? 12) + 0.35, pitch: 60, bearing: -20, duration, curve: calm ? 1 : 1.6, essential: true });
       }
       return void m.flyTo({ center: [shot.center.lon, shot.center.lat], zoom: 12, pitch: 55, bearing: -15, padding: pad, duration, essential: true });
     }
-    m.flyTo({ center: [shot.center.lon, shot.center.lat], zoom: shot.zoom, pitch: shot.kind === "fire" ? shot.pitch ?? 0 : 0, bearing: 0, padding: pad, duration, curve: 1.5, essential: true });
-  }, [loaded, shotKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (shot.kind === "fire" && live.current.rings.length) {
+      const cam = m.cameraForBounds(bounds(live.current.rings.flat()), { padding: pad, pitch: 45, bearing: -10, maxZoom: 14 });
+      if (cam) return void m.flyTo({ ...cam, pitch: 45, bearing: -10, duration, curve: calm ? 1 : 1.5, essential: true });
+    }
+    m.flyTo({ center: [shot.center.lon, shot.center.lat], zoom: shot.zoom, pitch: shot.kind === "fire" ? shot.pitch ?? 0 : 0, bearing: 0, padding: pad, duration, curve: calm ? 1 : 1.5, essential: true });
+  }, [loaded, shotKey, shot.kind === "fire" ? rings.length : 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // rank labels on the top places, so the map reads "search #1 here" without hovering
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded || phase !== "done") return;
+    const top = [
+      ...cells.filter((c) => c.kind === "rescue").sort((a, b) => a.rank - b.rank).slice(0, 5),
+      ...cells.filter((c) => c.kind === "utility").sort((a, b) => a.rank - b.rank).slice(0, 3),
+    ];
+    const markers = top.map((c, i) => {
+      const el = document.createElement("div");
+      const color = c.kind === "rescue" ? "#ff3d8b" : "#36b8ff";
+      el.style.cssText = `font:800 13px/1 var(--font-p3d, system-ui);color:#141414;background:${color};padding:4px 7px;border:2px solid #141414;white-space:nowrap;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .4s ${1.6 + i * 0.12}s, transform .4s ${1.6 + i * 0.12}s`;
+      el.textContent = `${c.kind === "rescue" ? "Search" : "Power"} #${c.rank}`;
+      requestAnimationFrame(() => { el.style.opacity = "1"; el.style.transform = "none"; });
+      return new maplibregl.Marker({ element: el, anchor: "bottom", offset: [0, -14] }).setLngLat([c.lon, c.lat]).addTo(m);
+    });
+    return () => markers.forEach((mk) => mk.remove());
+  }, [loaded, phase, cells]);
+
+  // buildings pop in, nearest the fire's middle first, as soon as Sim sends its scored building list
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+    const src = m.getSource("bldg") as maplibregl.GeoJSONSource;
+    if (!buildings.length) { src.setData({ type: "FeatureCollection", features: [] }); m.setPaintProperty("bldg", "circle-radius", 0); return; }
+    const cx = buildings.reduce((a, b) => a + b[0], 0) / buildings.length, cy = buildings.reduce((a, b) => a + b[1], 0) / buildings.length;
+    const sorted = [...buildings].sort((a, b) => Math.hypot(a[0] - cx, a[1] - cy) - Math.hypot(b[0] - cx, b[1] - cy));
+    src.setData({
+      type: "FeatureCollection",
+      features: sorted.map((b, i) => ({ type: "Feature", geometry: { type: "Point", coordinates: [b[0], b[1]] }, properties: { inside: b[2], k: i / sorted.length } })),
+    });
+    let raf = 0;
+    const t0 = performance.now(), span = 1800;
+    const tick = (t: number) => {
+      const p = Math.min(1.25, (t - t0) / span); // wave front, in the same 0..1 units as k
+      // each building springs from 0 to a little over full size, then settles, as the wave passes it
+      m.setPaintProperty("bldg", "circle-radius", [
+        "interpolate", ["linear"], ["zoom"],
+        10, ["*", 2.2, ["min", 1, ["max", 0, ["*", 4, ["-", p, ["get", "k"]]]]]],
+        15, ["*", 5, ["min", 1, ["max", 0, ["*", 4, ["-", p, ["get", "k"]]]]]],
+      ] as unknown as number);
+      if (p < 1.25) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [loaded, buildings]);
+
+  // while Sim works: a scan beam sweeps the burn area and the camera slowly orbits it
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !loaded) return;
+    const src = m.getSource("scan") as maplibregl.GeoJSONSource;
+    const pts = rings.flat();
+    if (phase !== "scan" || !pts.length) { src.setData({ type: "FeatureCollection", features: [] }); return; }
+    const [[x0, y0], [x1, y1]] = bounds(pts);
+    let raf = 0, last = performance.now(), userMoving = false;
+    const hold = () => { userMoving = true; }, release = () => { userMoving = false; };
+    m.on("dragstart", hold); m.on("dragend", release);
+    const tick = (t: number) => {
+      const u = ((t / 2600) % 1);
+      const x = x0 + (x1 - x0) * u;
+      src.setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [[x, y0 - (y1 - y0) * 0.05], [x, y1 + (y1 - y0) * 0.05]] } } as unknown as GeoJSON.FeatureCollection);
+      const dt = t - last; last = t;
+      if (!userMoving && !m.isMoving()) m.setBearing(m.getBearing() + dt * 0.0025);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); m.off("dragstart", hold); m.off("dragend", release); src.setData({ type: "FeatureCollection", features: [] }); };
+  }, [loaded, phase, rings]);
 
   // columns rise once the plan is in; while Sim works the outline breathes
   React.useEffect(() => {
@@ -141,13 +231,13 @@ export function EarthMap(props: EarthMapProps) {
     const t0 = performance.now();
     const step = (t: number) => {
       if (phase === "done") {
-        const k = reduced() ? 1 : Math.min(1, (t - t0 - 900) / 1600);
+        const k = Math.min(1, (t - t0 - 900) / (reduced() ? 1000 : 1600));
         const e = 1 - Math.pow(1 - Math.max(0, k), 3);
-        m.setPaintProperty("cells", "fill-extrusion-height", ["*", e * 900, ["/", ["get", "people"], maxPeople]]);
+        m.setPaintProperty("cells", "fill-extrusion-height", ["*", e * 520, ["/", ["get", "people"], maxPeople]]);
         m.setPaintProperty("burn-fill", "fill-opacity", 0.16);
         if (k < 1) raf = requestAnimationFrame(step);
-      } else if (phase === "scan" && !reduced()) {
-        m.setPaintProperty("burn-fill", "fill-opacity", 0.1 + 0.14 * (0.5 + 0.5 * Math.sin(t / 420)));
+      } else if (phase === "scan") {
+        m.setPaintProperty("burn-fill", "fill-opacity", 0.1 + 0.14 * (0.5 + 0.5 * Math.sin(t / (reduced() ? 900 : 420))));
         raf = requestAnimationFrame(step);
       } else {
         m.setPaintProperty("burn-fill", "fill-opacity", 0.16);

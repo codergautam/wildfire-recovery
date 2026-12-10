@@ -82,6 +82,7 @@ const LIVE_OUTPUTS = [
   'repairplan2.diagnosis', 'repairplan2.fixes',
   'fixandrecheck2.result.summary',
   'assessdamage.result.weights_source',
+  'assessdamage.result.rows', // every scored building with its location: the map pops them in
   'criticreview.verdict', 'criticreview.rationale', 'criticreview.issues',
   'reviseandrecheck.result.metrics', 'reviseandrecheck.result.weights_changed',
   'writebriefing.brief',

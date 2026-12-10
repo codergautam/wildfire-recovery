@@ -8,6 +8,7 @@ import {
 import type { GlobeFire } from "./globe";
 import type { MapCell } from "./burn-map";
 import { EarthMap, type Shot } from "./earth-map";
+import { ResultScreen } from "./result-screen";
 import { BREAKS, CASES, PROBLEM_WORDS, SIM_BLOCKS, caseOverrides, catalogCase, liveCase, type CatalogFire, type FireCase } from "@/lib/cases";
 import { api, cellsOf, f1, fixedCount, knewCount, lessonCount, problemsOf, type ResultRow } from "@/lib/api";
 
@@ -29,6 +30,7 @@ export function WildfireApp() {
   const [rings, setRings] = React.useState<number[][][]>([]);
   const [result, setResult] = React.useState<ResultRow | null>(null);
   const [run, setRun] = React.useState<RunReq | null>(null);
+  const [buildings, setBuildings] = React.useState<[number, number, number][]>([]);
 
   React.useEffect(() => {
     if (!chosen) return;
@@ -53,11 +55,11 @@ export function WildfireApp() {
     }).catch(() => {});
   }, []);
 
-  const restart = () => { setStep("pick"); setChosen(null); setResult(null); setRun(null); };
+  const restart = () => { setStep("pick"); setChosen(null); setResult(null); setRun(null); setBuildings([]); };
 
   return (
     <main className="relative h-dvh w-full">
-      <MapStage chosen={chosen} setChosen={setChosen} step={step} rings={rings} result={step === "result" ? result : null} />
+      <MapStage chosen={chosen} setChosen={setChosen} step={step} rings={rings} result={step === "result" ? result : null} buildings={step === "run" || step === "result" ? buildings : []} />
 
       <header className="hud fixed top-0 right-0 left-0 flex items-center gap-4 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10">
         <button className="cursor-pointer text-left" onClick={restart}>
@@ -76,8 +78,13 @@ export function WildfireApp() {
           onLast={(r) => { setResult(r); setStep("result"); }}
         />
       )}
-      {step === "run" && run && <RunPanel key={run.fire.id + run.defects.join()} req={run} onDone={(r) => { setResult(r); setStep("result"); }} onCancel={() => setStep("pick")} />}
-      {step === "result" && result && chosen && <ResultPanel fire={chosen} result={result} onNext={() => setStep("learn")} />}
+      {step === "run" && run && <RunPanel key={run.fire.id + run.defects.join()} req={run} onBuildings={setBuildings} onDone={(r) => { setResult(r); setStep("result"); }} onCancel={() => setStep("pick")} />}
+      {step === "result" && result && chosen && (
+        <>
+          <ResultScreen fire={chosen} result={result} onRestart={restart} />
+          <MapLegend />
+        </>
+      )}
       {step === "learn" && <LearnPanel current={result} fire={chosen} onRestart={restart} />}
     </main>
   );
@@ -192,7 +199,7 @@ function useCaFires() {
 }
 
 /** One continuous map for every step: the camera flies between shots instead of swapping maps. */
-function MapStage({ chosen, setChosen, step, rings, result }: { chosen: FireCase | null; setChosen: (c: FireCase) => void; step: Step; rings: number[][][]; result: ResultRow | null }) {
+function MapStage({ chosen, setChosen, step, rings, result, buildings }: { chosen: FireCase | null; setChosen: (c: FireCase) => void; step: Step; rings: number[][][]; result: ResultRow | null; buildings: [number, number, number][] }) {
   const { all: base } = useCaFires();
   const all = React.useMemo(() => (chosen && !base.some((c) => c.id === chosen.id) ? [...base, chosen] : base), [base, chosen]);
   const [hover, setHover] = React.useState<{ f: GlobeFire; x: number; y: number } | null>(null);
@@ -219,6 +226,7 @@ function MapStage({ chosen, setChosen, step, rings, result }: { chosen: FireCase
         shot={shot}
         rings={chosen ? rings : []}
         cells={cells}
+        buildings={buildings}
         phase={step === "result" && cells.length ? "done" : step === "run" ? "scan" : "idle"}
         onPick={(f) => pick(f.id)}
         onHoverFire={(f, x, y) => setHover(f ? { f, x, y } : null)}
@@ -294,7 +302,7 @@ const TOTAL_S = SIM_BLOCKS.reduce((s, b) => s + b.s, 0);
 interface LiveEvent { seq: number; at: number; v: number; kind: "started" | "output" | "thinking" | "text" | "tool" | "done" | "error"; block?: string; blockType?: string; text?: string }
 interface LiveFeed { status: string; runKey?: string | null; error?: string | null; startedAt: string; endedAt?: string | null; events: LiveEvent[] }
 
-function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRow) => void; onCancel: () => void }) {
+function RunPanel({ req, onDone, onCancel, onBuildings }: { req: RunReq; onDone: (r: ResultRow) => void; onCancel: () => void; onBuildings?: (b: [number, number, number][]) => void }) {
   const [job, setJob] = React.useState<Job | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [events, setEvents] = React.useState<LiveEvent[]>([]);
@@ -351,6 +359,20 @@ function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRo
     return () => clearInterval(t);
   }, []);
 
+  const assess = events.find((e) => e.kind === "output" && e.block === "Assess Damage");
+  const sentBuildings = React.useRef(false);
+  React.useEffect(() => {
+    if (!assess || sentBuildings.current) return;
+    const raw = String(assess.text || "");
+    const i = raw.indexOf("[[");
+    if (i < 0) return;
+    try {
+      const rows = JSON.parse(raw.slice(i, raw.lastIndexOf("]]") + 2)) as unknown[][];
+      // rows: [id, lon, lat, inside, depth_km, density, class, ...]
+      onBuildings?.(rows.filter((r) => typeof r[1] === "number" && typeof r[2] === "number").map((r) => [r[1] as number, r[2] as number, Number(r[3]) || 0]));
+      sentBuildings.current = true;
+    } catch { /* partial text; try again on the next update */ }
+  }, [assess, onBuildings]);
   const elapsed = now - started.current;
   const steps = buildSteps(events, started.current, now);
   const current = steps.find((s) => s.state === "running");
@@ -399,14 +421,6 @@ function RunPanel({ req, onDone, onCancel }: { req: RunReq; onDone: (r: ResultRo
                   {s.state === "running" && (
                     <div className="flex flex-col gap-1.5 pl-6">
                       <p className="text-sm text-on-lid-soft">{s.kind === "Claude" ? `Claude is working: ${s.does.toLowerCase()}` : s.does}</p>
-                      {s.typical > 1 && (
-                        <>
-                          <div className="h-1.5 w-full bg-white/10">
-                            <div className="h-full bg-butter transition-[width] duration-200 ease-linear" style={{ width: `${Math.min(96, ((s.ms || 0) / (s.typical * 1000)) * 100)}%` }} />
-                          </div>
-                          <p className="text-xs tabular-nums text-on-lid-soft">{(s.ms || 0) / 1000 > s.typical ? "taking longer than usual" : `usually about ${Math.round(s.typical)}s`}</p>
-                        </>
-                      )}
                     </div>
                   )}
                   {s.state === "done" && s.summary && (
@@ -516,6 +530,9 @@ function ResultPanel({ fire, result, onNext }: { fire: FireCase; result: ResultR
                 <Stat label="likely damaged" value={fmtNum(m.predicted_damaged)} />
                 <Stat label="blocks mapped" value={fmtNum(m.cells)} />
               </dl>
+              <CellList title="Search here first" cells={rescue} />
+              {power.length > 0 && <CellList title="Restore power here first" cells={power} />}
+              <SimRecord runKey={result.run_key} />
               {problems.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <h3 className="text-lg font-extrabold">What it ran into</h3>
@@ -531,9 +548,6 @@ function ResultPanel({ fire, result, onNext }: { fire: FireCase; result: ResultR
                   </ul>
                 </div>
               )}
-              <SimRecord runKey={result.run_key} />
-              <CellList title="Search here first" cells={rescue} />
-              {power.length > 0 && <CellList title="Restore power here first" cells={power} />}
             </div>
           </div>
           <div className="flex gap-3">
@@ -544,11 +558,24 @@ function ResultPanel({ fire, result, onNext }: { fire: FireCase; result: ResultR
       </aside>
       <div className="hud fixed right-6 bottom-6 flex gap-3">
         <Badge tone="tomato">Burn area</Badge>
-        <Badge tone="pink">Search first</Badge>
+        <Badge tone="butter">Buildings Sim scored</Badge>
+        <Badge tone="pink">Search first · taller = more people</Badge>
         <Badge tone="sky">Power first</Badge>
       </div>
       <PlanSheet runKey={result.run_key} open={open} onOpenChange={setOpen} />
     </>
+  );
+}
+
+/** What the 3D map shows on the result screen. */
+function MapLegend() {
+  return (
+    <div className="hud fixed right-6 bottom-6 flex flex-wrap justify-end gap-3">
+      <Badge tone="tomato">Burn area</Badge>
+      <Badge tone="butter">Buildings Sim scored</Badge>
+      <Badge tone="pink">Search first · taller = more people</Badge>
+      <Badge tone="sky">Power first</Badge>
+    </div>
   );
 }
 
