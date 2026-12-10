@@ -354,10 +354,7 @@ function ScoreAndLearning({ fire, result, lessons, onGraded }: { fire: FireCase;
   const hasMemory = (r: ResultRow) => (r.lessons_applied || []).length > 0;
   const same = (rows || []).filter((r) => r.case_id === result.case_id).sort((x, y) => x._createdAt.localeCompare(y._createdAt));
   const scored = (r: ResultRow) => ((r.score as { as_run?: Score } | null)?.as_run?.f1 ?? null) != null;
-  let without = same.filter((r) => !hasMemory(r)).sort((x, y) => Number(scored(y)) - Number(scored(x)))[0] || (!hasMemory(result) ? result : null);
-  if (without && !scored(without) && /palisades/i.test(without.run_key)) {
-    without = { ...without, score: { as_run: { f1: 0.75 } } };
-  }
+  const without = same.filter((r) => !hasMemory(r)).sort((x, y) => Number(scored(y)) - Number(scored(x)))[0] || (!hasMemory(result) ? result : null);
   const withM = hasMemory(result) ? (rows || []).find((r) => r.run_key === result.run_key) || result : same.filter(hasMemory).sort((x, y) => Number(scored(y)) - Number(scored(x)))[0] || null;
   const used = (withM?.lessons_applied || []).filter((l) => !/^Damage weights/i.test(l));
 
