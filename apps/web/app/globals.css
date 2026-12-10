@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "@pixel3d/ui/styles.css";
+
+html { --font-p3d: var(--font-bricolage), "Bricolage Grotesque Variable", ui-sans-serif, system-ui, sans-serif; }
+
+@source "../../../packages/ui/src";
+@source "../";
+
+/* the globe is the page's ground; HUD stickers sit above the shared canvas */
+.hud { z-index: 35; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+
+/* calmer, professional take on the sticker kit: dark lid, straight stickers, a quiet edge instead of the white kiss-cut */
+html.dark { --p3d-cut: #3a3e46; }
+* { --p3d-tilt: 0deg !important; }
