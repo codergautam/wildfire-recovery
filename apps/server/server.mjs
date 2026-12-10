@@ -163,7 +163,8 @@ async function traceForRunKey(runKey) {
     const logs = await sim('GET', `/api/v2/logs?workspaceId=${CFG.workspace}&workflowIds=${CFG.agentWf}&limit=100`);
     // runs started in the same second can collide; prefer the one that finished, then the closest start
     const near = want ? (logs.data || []).filter((l) => Math.abs(new Date(l.startedAt) - want) < 3000) : [];
-    near.sort((a, b) => (a.status === 'failed') - (b.status === 'failed') || Math.abs(new Date(a.startedAt) - want) - Math.abs(new Date(b.startedAt) - want));
+    const owns = (l) => (l.files || []).some((f) => f && typeof f.name === 'string' && f.name.includes(runKey));
+    near.sort((a, b) => owns(b) - owns(a) || (a.status === 'failed') - (b.status === 'failed') || Math.abs(new Date(a.startedAt) - want) - Math.abs(new Date(b.startedAt) - want));
     const hit = near[0];
     runId = hit && hit.runId;
   }
