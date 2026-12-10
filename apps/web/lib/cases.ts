@@ -57,6 +57,8 @@ export const SIM_BLOCKS: { name: string; kind: "Claude" | "Code" | "Table"; s: n
   { name: "Geocode FEMA Candidates", kind: "Code", s: 21, does: "Finds addresses for FEMA forms" },
   { name: "Write Case Result", kind: "Table", s: 0.3, does: "Saves the run to Sim tables" },
   { name: "Render PDFs", kind: "Code", s: 7, does: "Renders the plan as PDFs" },
+  { name: "Write Field Tracker", kind: "Table", s: 0.3, does: "Logs every task and FEMA site for field crews" },
+  { name: "Render Field Map", kind: "Code", s: 1.5, does: "Draws the interactive field map" },
 ];
 
 /** Ways to break the input data before the agent sees it (sent as inject_defect). */

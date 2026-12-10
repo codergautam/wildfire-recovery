@@ -21,16 +21,18 @@ export interface ResultRow {
   score?: { as_run?: { f1?: number } } | null;
 }
 
-export interface Problem { text: string; how: "knew" | "fixed" | "kept-going" }
+export interface Problem { text: string; how: "knew" | "fixed" | "kept-going" | "open" }
 
 /** What the agent ran into, in plain words. */
 export function problemsOf(r: ResultRow): Problem[] {
   const out: Problem[] = [];
   const seen = new Set<string>();
+  // the run status names anything it could not fix: "PARTIAL - unresolved input defects: A, B"
+  const open = new Set(((r.summary?.status || "").split("unresolved input defects:")[1] || "").split(/[,\s]+/).filter(Boolean));
   for (const d of r.defects_found || []) {
     const [, code, status] = d.split(":");
     const text = PROBLEM_WORDS[code] || code.toLowerCase().replace(/_/g, " ");
-    const how = status === "preempted_by_lesson" ? "knew" : "fixed";
+    const how = status === "preempted_by_lesson" ? "knew" : open.has(code) ? "open" : "fixed";
     if (seen.has(text + how)) continue;
     seen.add(text + how);
     out.push({ text, how });
