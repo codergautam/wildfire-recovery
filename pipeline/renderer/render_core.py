@@ -21,6 +21,12 @@ os.makedirs(OUT, exist_ok=True)
 tag = D['run_key']
 FIRE = str(D['fire'])
 INCIDENT = FIRE.upper() + ' FIRE (' + str(D['year']) + ')'
+SRC = {'dins': 'CAL FIRE DINS', 'usa_structures': 'FEMA USA Structures', 'osm': 'OpenStreetMap buildings'}.get(str(D.get('structure_source') or 'dins'), 'CAL FIRE DINS')
+PERIM_SRC = str(D.get('perimeter_source') or 'NIFC WFIGS')
+COUNTY = str(D.get('county') or '').strip()
+if COUNTY.lower().endswith(' county'):
+    COUNTY = COUNTY[:-7]
+DECL = str(D.get('declaration') or '').strip()
 PST = datetime.timezone(datetime.timedelta(hours=-8))
 try:
     GEN = datetime.datetime.fromisoformat(str(D['generated']).replace('Z', '+00:00')).astimezone(PST)
@@ -121,7 +127,7 @@ class Page:
         self.t(0.4, H - 0.5, form_no, fs=7.5, w='bold')
         self.t(W / 2, H - 0.5, 'Page ' + str(pg) + ('' if total is None else ' of ' + str(total)), fs=7.5, ha='center')
         self.t(W - 0.4, H - 0.5, 'Prepared ' + OP_FROM, fs=6.5, ha='right')
-        self.t(W / 2, H - 0.36, 'Source data: CAL FIRE DINS, NIFC WFIGS, US Census, OpenStreetMap, National Weather Service.', fs=5.8, ha='center', c='#555555')
+        self.t(W / 2, H - 0.36, 'Source data: ' + SRC + ', ' + PERIM_SRC + ', US Census, OpenStreetMap, National Weather Service.', fs=5.8, ha='center', c='#555555')
         self.t(W / 2, H - 0.25, 'Damage levels are model screening estimates, not inspection results or a FEMA determination.', fs=5.8, ha='center', c='#555555')
     def save(self, pdf, name):
         pdf.savefig(self.fig)
@@ -206,9 +212,15 @@ def draw_map(ax, D, highlight=None, labels=True, ms=3):
         s.set_linewidth(1.0)
     return lat0
 
-def scalebar(ax, lat0, km=1.0):
+def scalebar(ax, lat0, km=None):
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
+    if km is None:
+        span = (x1 - x0) * 111.32 * np.cos(np.radians(lat0)) * 0.1
+        km = 0.5
+        for v in (0.5, 1, 2, 5, 10, 20, 50):
+            if v <= span:
+                km = v
     dl = km / (111.32 * np.cos(np.radians(lat0)))
     bx = x0 + (x1 - x0) * 0.05
     by = y0 + (y1 - y0) * 0.05
@@ -216,8 +228,8 @@ def scalebar(ax, lat0, km=1.0):
     for k in range(4):
         ax.add_patch(Rectangle((bx + k * dl / 2, by), dl / 2, hh, fc='black' if k % 2 == 0 else 'white', ec='black', lw=0.6, zorder=7))
     ax.text(bx, by + hh * 2.2, '0', fontsize=6, ha='center', zorder=7)
-    ax.text(bx + dl, by + hh * 2.2, str(km), fontsize=6, ha='center', zorder=7)
-    ax.text(bx + 2 * dl, by + hh * 2.2, str(2 * km) + ' km', fontsize=6, ha='center', zorder=7)
+    ax.text(bx + dl, by + hh * 2.2, '%g' % km, fontsize=6, ha='center', zorder=7)
+    ax.text(bx + 2 * dl, by + hh * 2.2, '%g km' % (2 * km), fontsize=6, ha='center', zorder=7)
 
 def cell_index():
     idx = {}
@@ -317,13 +329,13 @@ with PdfPages(p1) as pdf:
     p = Page()
     y = p.header('INCIDENT ACTION PLAN', 'IAP')
     p.t(4.25, y + 0.45, INCIDENT, fs=24, w='bold', ha='center', c=NAVY)
-    p.t(4.25, y + 0.95, 'Post-Fire Recovery Operations  |  Los Angeles County, California', fs=11, ha='center')
+    p.t(4.25, y + 0.95, 'Post-Fire Recovery Operations  |  ' + (COUNTY + ' County, ' if COUNTY else '') + 'California', fs=11, ha='center')
     p.box(0.9, y + 1.35, 3.3, 0.5, 'OPERATIONAL PERIOD FROM', OP_FROM, fs=10, w_val='bold')
     p.box(4.3, y + 1.35, 3.3, 0.5, 'OPERATIONAL PERIOD TO', OP_TO, fs=10, w_val='bold')
     ax = p.fig.add_axes([0.9 / 8.5, 1 - (y + 6.35) / 11, 6.7 / 8.5, 4.75 / 11])
     lat0 = draw_map(ax, D, labels=False, ms=1.6)
     ax.set_xticks([]); ax.set_yticks([])
-    p.t(4.25, y + 6.45, 'Fire perimeter (NIFC WFIGS) and structures colored by estimated damage', fs=7, ha='center', c='#444444')
+    p.t(4.25, y + 6.45, 'Fire perimeter (' + PERIM_SRC + ') and structures colored by estimated damage', fs=7, ha='center', c='#444444')
     st = 'Pending Incident Commander approval and field verification'
     if str(D['status']).startswith('PARTIAL'):
         st += '; ' + str(D['status']).replace('PARTIAL - ', '').replace('_', ' ').lower()
@@ -408,7 +420,7 @@ with PdfPages(p1) as pdf:
         p.t(px + 0.4, yy - 0.06, lab, fs=7)
         yy += 0.21
     p.line(px + 0.12, yy, px + 0.34, yy, lw=1.6, c='#8B0000')
-    p.t(px + 0.4, yy - 0.06, 'Fire perimeter (NIFC WFIGS)', fs=7)
+    p.t(px + 0.4, yy - 0.06, 'Fire perimeter (' + PERIM_SRC + ')', fs=7)
     yy += 0.21
     p.ax.scatter([px + 0.22], [yy], s=45, marker='s', facecolors='none', edgecolors='#0B3D91', linewidths=1.3)
     p.t(px + 0.4, yy - 0.06, 'R1-R10: search and welfare priority area', fs=7)
@@ -428,7 +440,7 @@ with PdfPages(p1) as pdf:
     nx, ny = W - 0.8, yy + 0.25
     p.ax.add_patch(Polygon([[nx, ny - 0.3], [nx - 0.12, ny + 0.1], [nx, ny], [nx + 0.12, ny + 0.1]], closed=True, fc='black', ec='black'))
     p.t(nx, ny - 0.48, 'N', fs=10, w='bold', ha='center')
-    notes = ['Map date: ' + OP_FROM, 'Coordinate system: WGS 1984 (EPSG:4326)', 'Areas: 400 m planning squares', 'Structures: CAL FIRE DINS, ' + n0(m['structures']) + ' sampled', 'Damage: screening probability (p), not inspected', 'Facilities: OpenStreetMap', 'Prepared by: Planning Section, Situation Unit', 'Planning aid only; verify on the ground.']
+    notes = ['Map date: ' + OP_FROM, 'Coordinate system: WGS 1984 (EPSG:4326)', 'Areas: 400 m planning squares', 'Structures: ' + SRC + ', ' + n0(m['structures']) + ' sampled', 'Damage: screening probability (p), not inspected', 'Facilities: OpenStreetMap', 'Prepared by: Planning Section, Situation Unit', 'Planning aid only; verify on the ground.']
     yy += 0.75
     p.t(px + 0.12, yy, 'MAP NOTES', fs=8, w='bold')
     for k, ln in enumerate(notes):
@@ -628,9 +640,9 @@ def kind(f):
 with PdfPages(p6) as pdf:
     p = Page(landscape=True)
     y = p.header('INDIVIDUAL ASSISTANCE PRELIMINARY DAMAGE ASSESSMENT', 'IA PDA')
-    p.box(0.4, y, 3.6, 0.48, 'Disaster / Declaration:', 'DR-4856-CA  California Wildfires and Straight-line Winds', fs=7.5, w_val='bold')
+    p.box(0.4, y, 3.6, 0.48, 'Disaster / Declaration:', DECL or 'DR-______  (pending declaration)', fs=7.5, w_val='bold')
     p.box(4.0, y, 1.6, 0.48, 'State:', 'California', fs=8.5)
-    p.box(5.6, y, 1.8, 0.48, 'County:', 'Los Angeles', fs=8.5)
+    p.box(5.6, y, 1.8, 0.48, 'County:', COUNTY or '______', fs=8.5)
     p.box(7.4, y, 3.2, 0.48, 'Incident:', INCIDENT, fs=8.5)
     y += 0.48
     p.rect(0.4, y, 3.6, 0.48)
@@ -718,7 +730,7 @@ with PdfPages(p6) as pdf:
             dup = sum(1 for g in F if g.get('address') == f.get('address')) > 1
             if dup:
                 p.t(xs[9] + 0.05, y + 0.06, 'Address shared; confirm on site', fs=5.8, c=RED)
-            p.t(xs[9] + 0.05, y + 0.2, 'DINS ' + str(f.get('id'))[:18], fs=5.4, c='#555555')
+            p.t(xs[9] + 0.05, y + 0.2, ('DINS ' if SRC == 'CAL FIRE DINS' else 'Bldg ') + str(f.get('id'))[:18], fs=5.4, c='#555555')
             p.t(xs[9] + 0.05, y + 0.32, str(f.get('id'))[18:], fs=5.4, c='#555555')
             y += rh
         p.t(0.4, y + 0.12, 'D = Destroyed   Ma = Major   Mi = Minor   Af = Affected   In = Inaccessible.   Assessor signature: ______________________   Date: __________', fs=7)

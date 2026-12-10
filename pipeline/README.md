@@ -15,6 +15,7 @@ The non-Sim code behind the Wildfire Recovery workflow: the renderer for the off
 | `examples/palisades/` | Full output set from a Palisades Fire run: 4 PDFs, task GeoJSON, SMS CSV and the field map HTML. |
 | `assets/logos/` | Agency logos used in the PDF headers. `logos.json` holds them base64-encoded. |
 | `docs/JUDGE_GUIDE.md` | How to run and test the workflow in Sim. |
+| `sim_blocks/` | Source of the generic case lookup and building inventory code in the Ingest Case Data block. |
 | `docs/briefing_prompt.txt` | System prompt for the Claude block that writes the brief, SMS text and field tasks. |
 
 ## Run locally
@@ -84,6 +85,20 @@ To keep the map live, the frontend needs a backend that reads `wf_field_tracker`
 2. **Deployed Sim workflow:** a workflow that returns the tracker rows as JSON.
 
 Until then, refresh the map by running the Sim workflow from the **Load Field Tracker** block, using the original run as the source run.
+
+## Running any California fire
+
+`case_id` takes `<fire>-<year>`, for example `park-2024` or `camp-2018`. `eaton-2025` and `palisades-2025` keep their dedicated DINS layers. For any other fire the **Ingest Case Data** block (source in `sim_blocks/ingest_case_lookup_and_structures.js`) does this:
+
+1. **Perimeter:** looks up the incident name in NIFC WFIGS. If WFIGS has no California perimeter for that year (WFIGS history starts around 2020), it falls back to CAL FIRE's historic perimeter layer (FRAP).
+2. **Buildings:** tries the CAL FIRE statewide DINS dataset (`POSTFIRE_MASTER_DATA_SHARE`) by incident name and year. If that has nothing, it uses FEMA USA Structures inside the perimeter box plus 2 km, then OpenStreetMap buildings (tiled Overpass queries with a 90 s budget) as a last resort. A non-DINS run is logged as a degraded source, and the PDFs name the building source that was used.
+3. **County and declaration:** the county comes from the perimeter record. The FEMA declaration number is left blank unless the case defines one.
+
+`case_overrides` can force a source with `{"structure_source": "dins" | "usa_structures" | "osm"}` or set `fire`, `year`, `county` and `declaration`.
+
+The **Wildfire Case Reviewer** scores against DINS only when at least 30 structures match inspection records. Otherwise it skips the accuracy metrics and weight fitting.
+
+Tested: `park-2024` (DINS statewide, 2,102 structures, COMPLETE), `camp-2018` forced onto USA Structures (CAL FIRE historic perimeter, 28,521 buildings, COMPLETE) and an `eaton-2025` regression (COMPLETE).
 
 ## Sim workflow notes
 
