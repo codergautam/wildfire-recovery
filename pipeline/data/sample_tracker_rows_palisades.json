@@ -1,0 +1,476 @@
+[
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-01",
+   "cell": "C-27335_9410",
+   "lat": 34.04355,
+   "lon": -118.52887,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-02",
+   "cell": "C-27333_9411",
+   "lat": 34.04712,
+   "lon": -118.52028,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-03",
+   "cell": "C-27333_9412",
+   "lat": 34.05053,
+   "lon": -118.5202,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-04",
+   "cell": "C-27335_9409",
+   "lat": 34.03993,
+   "lon": -118.52893,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-05",
+   "cell": "C-27333_9410",
+   "lat": 34.04373,
+   "lon": -118.52013,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-06",
+   "cell": "C-27334_9412",
+   "lat": 34.05057,
+   "lon": -118.52432,
+   "model_estimate": "Damage verification and welfare check",
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-07",
+   "cell": "C-27333_9408",
+   "lat": 34.03633,
+   "lon": -118.52052,
+   "model_estimate": "Utility damage assessment",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-08",
+   "cell": "C-27337_9410",
+   "lat": 34.04367,
+   "lon": -118.53748,
+   "model_estimate": "Utility damage assessment",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-09",
+   "cell": "C-27337_9411",
+   "lat": 34.04709,
+   "lon": -118.53719,
+   "model_estimate": "Utility damage assessment",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-10",
+   "cell": "C-27336_9411",
+   "lat": 34.04704,
+   "lon": -118.53386,
+   "model_estimate": "Critical facility check: Palisades Charter High School",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-11",
+   "cell": "C-27339_9411",
+   "lat": 34.04714,
+   "lon": -118.54602,
+   "model_estimate": "Critical facility check: Marquez Charter Elementary School",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "ICS 204 task",
+   "item_id": "T-12",
+   "cell": "C-27335_9410",
+   "lat": 34.04355,
+   "lon": -118.52887,
+   "model_estimate": "Access and egress check",
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": ""
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "ec71b697-d7b6-46ba-8c0a-29f187230d6b",
+   "cell": "C-27336_9409",
+   "lat": 34.03877,
+   "lon": -118.53494,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 1,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "184 Bali Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "7b7e7b7c-8c28-42e4-89cc-abcc86819dcd",
+   "cell": "C-27337_9409",
+   "lat": 34.03857,
+   "lon": -118.536,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 2,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "49 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "36caede1-0dbd-4532-8c39-a68e5111b1cf",
+   "cell": "C-27337_9409",
+   "lat": 34.03866,
+   "lon": -118.53538,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 3,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "120 Bali Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "88a19af8-52f7-43ae-b3fc-4a989521d275",
+   "cell": "C-27336_9409",
+   "lat": 34.03851,
+   "lon": -118.53473,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 4,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "99 Bali Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "7c97e30c-d9eb-48f4-944e-97734e1b38ee",
+   "cell": "C-27336_9409",
+   "lat": 34.03887,
+   "lon": -118.53528,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 5,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "126 Bali Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "5f307a5f-4866-4b99-8146-78854cd3e701",
+   "cell": "C-27337_9409",
+   "lat": 34.03846,
+   "lon": -118.53569,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 6,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "75 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "fae8550a-7800-4347-a140-342b9884e1ff",
+   "cell": "C-27337_9409",
+   "lat": 34.03876,
+   "lon": -118.53643,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 7,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "9 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "ff83b253-befb-4b9d-9fab-22ed3705c702",
+   "cell": "C-27337_9409",
+   "lat": 34.03895,
+   "lon": -118.5355,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 8,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "43 Bali Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "81a8861f-916b-42e5-bfbc-e638d89b9624",
+   "cell": "C-27336_9409",
+   "lat": 34.03828,
+   "lon": -118.53516,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 9,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "99 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "f2b29847-7fce-4136-bdb7-d982b9e08f06",
+   "cell": "C-27337_9409",
+   "lat": 34.0382,
+   "lon": -118.53574,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 10,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "168 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "0a151992-e211-4df0-b355-048d831e8bb4",
+   "cell": "C-27336_9408",
+   "lat": 34.03809,
+   "lon": -118.53475,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 11,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "99 Aloha Drive, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "ebd082af-5076-4583-a103-320a1491f2d1",
+   "cell": "C-27337_9408",
+   "lat": 34.03786,
+   "lon": -118.53642,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 12,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "90 Copra Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "8dd9e68c-4344-4fa6-a9d4-f5dd9517dc13",
+   "cell": "C-27337_9408",
+   "lat": 34.03795,
+   "lon": -118.53605,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 13,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "57 Copra Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "b8976580-748f-40f3-90b6-b85178e9baef",
+   "cell": "C-27337_9408",
+   "lat": 34.038,
+   "lon": -118.53673,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.79,
+   "priority": 14,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "52 Copra Lane, Los Angeles, California, 90272"
+  }
+ },
+ {
+  "data": {
+   "run_key": "palisades-2025-20261210030605",
+   "item_type": "PDA site",
+   "item_id": "cf0f37e0-500d-4725-bcca-7a80c082524b",
+   "cell": "C-27337_9408",
+   "lat": 34.03784,
+   "lon": -118.53583,
+   "model_estimate": "Major (26-50%) - estimated",
+   "model_p": 0.78,
+   "priority": 15,
+   "verified_level": "Unverified",
+   "task_status": "Ready",
+   "assessor": "",
+   "notes": "",
+   "address": "71 Copra Lane, Los Angeles, California, 90272"
+  }
+ }
+]
