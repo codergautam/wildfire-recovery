@@ -51,9 +51,14 @@ const TERMINAL = new Set(['completed', 'failed', 'cancelled']);
 async function startJob(kind, workflowId, input) {
   const job = { id: crypto.randomUUID(), kind, workflowId, input, status: 'starting', startedAt: new Date().toISOString(), runId: null, error: null, output: null, files: [], runKey: null };
   jobs.set(job.id, job);
-  if (CFG.runSource === 'draft') {
-    // Draft runs can't be async: keep the request open server-side. Pick the run id ourselves
-    // (X-Run-Id) so the UI can follow block-by-block progress in the logs while it runs.
+  if (CFG.runSource === 'draft' && kind === 'agent') {
+    // Stream the run: Sim pushes each selected block output the moment that block finishes,
+    // and Claude's thinking as it happens. That is the live feed the UI shows.
+    job.status = 'running';
+    job.runId = 'console-' + job.id;
+    job.events = [];
+    streamRun(job).catch((e) => { job.status = 'failed'; job.error = e.message; });
+  } else if (CFG.runSource === 'draft') {
     job.status = 'running';
     job.runId = 'console-' + job.id;
     sim('POST', `/api/v2/workflows/${workflowId}/execute`, { input, run: { source: 'draft' } }, 60 * 60 * 1000, { 'X-Run-Id': job.runId })
@@ -65,6 +70,89 @@ async function startJob(kind, workflowId, input) {
     job.status = 'queued';
   }
   return job;
+}
+
+// One small, telling output per block. Sim streams each as soon as its block completes.
+const LIVE_OUTPUTS = [
+  'loadlessons.rowCount',
+  'ingestcasedata.result.lessons_summary',
+  'checkinputs.result.summary',
+  'repairplan1.diagnosis', 'repairplan1.fixes',
+  'fixandrecheck1.result.summary',
+  'repairplan2.diagnosis', 'repairplan2.fixes',
+  'fixandrecheck2.result.summary',
+  'assessdamage.result.weights_source',
+  'criticreview.verdict', 'criticreview.rationale', 'criticreview.issues',
+  'reviseandrecheck.result.metrics', 'reviseandrecheck.result.weights_changed',
+  'writebriefing.brief',
+  'geocodefemacandidates.result.geocoder',
+  'composeoutputs.result.run_key', 'composeoutputs.result.status',
+  'writerunlog.insertedCount',
+  'writecaseresult.success',
+  'renderpdfs.result.files',
+  'buildtrackerrows.result.count',
+  'writefieldtracker.insertedCount',
+  'renderfieldmap.result.tasks',
+  'listoutputfiles.result.count',
+];
+
+// blockId -> { name, type } from the workflow definition (stream frames carry only ids)
+let blockInfo = null;
+async function blocksOf(workflowId) {
+  if (blockInfo) return blockInfo;
+  const d = (await sim('GET', `/api/v2/workflows/${workflowId}/export`)).data;
+  const blocks = (d.workflow && (d.workflow.state?.blocks || d.workflow.blocks)) || d.state?.blocks || {};
+  blockInfo = Object.fromEntries(Object.values(blocks).map((b) => [b.id, { name: b.name, type: b.type }]));
+  return blockInfo;
+}
+
+function pushEvent(job, ev) {
+  const last = job.events[job.events.length - 1];
+  // merge consecutive deltas from the same block into one growing event
+  if (last && ev.kind === 'thinking' && last.kind === 'thinking' && last.block === ev.block) { last.text += ev.text; last.v++; return; }
+  if (last && ev.kind === 'text' && last.kind === 'text' && last.block === ev.block) { last.text += ev.text; last.v++; return; }
+  job.events.push({ seq: job.events.length, at: Date.now(), v: 0, ...ev });
+}
+
+async function streamRun(job) {
+  const info = await blocksOf(job.workflowId).catch(() => ({}));
+  const nameOf = (id) => (info[id] && info[id].name) || id;
+  const typeOf = (id) => (info[id] && info[id].type) || '';
+  const res = await fetch(`${CFG.base}/api/v2/workflows/${job.workflowId}/execute`, {
+    method: 'POST',
+    headers: { 'X-API-Key': CFG.key, 'Content-Type': 'application/json', 'X-Sim-Stream-Protocol': 'agent-events-v1', 'X-Run-Id': job.runId },
+    body: JSON.stringify({ input: job.input, stream: true, includeThinking: true, selectedOutputs: LIVE_OUTPUTS, run: { source: 'draft' } }),
+  });
+  if (!res.ok) throw new Error(`Sim ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  pushEvent(job, { kind: 'started' });
+  const dec = new TextDecoder();
+  let buf = '';
+  for await (const chunk of res.body) {
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, i);
+      buf = buf.slice(i + 2);
+      const line = raw.split('\n').find((l) => l.startsWith('data:'));
+      if (!line) continue;
+      const payload = line.slice(5).trim();
+      if (payload === '"[DONE]"' || payload === '[DONE]') continue;
+      let f; try { f = JSON.parse(payload); } catch { continue; }
+      if (f.event === 'final') { finishJob(job, { status: 'completed', ...(f.data || {}), runId: job.runId }); pushEvent(job, { kind: 'done' }); continue; }
+      if (f.event === 'error') { job.status = 'failed'; job.error = typeof f.error === 'string' ? f.error : JSON.stringify(f.error || f.data); pushEvent(job, { kind: 'error', text: job.error }); continue; }
+      if (!f.blockId) continue;
+      const block = nameOf(f.blockId), blockType = typeOf(f.blockId);
+      if (f.event === 'thinking') pushEvent(job, { kind: 'thinking', block, blockType, text: typeof f.data === 'string' ? f.data : (f.data && (f.data.text || f.data.delta)) || '' });
+      else if (f.event === 'tool') pushEvent(job, { kind: 'tool', block, blockType, text: f.name || '' });
+      else if (f.event === 'chunk_reset') { /* intermediate turn text cleared; nothing to show */ }
+      else if (typeof f.chunk === 'string') pushEvent(job, { kind: blockType === 'agent' ? 'output' : 'output', block, blockType, text: f.chunk });
+    }
+  }
+  if (!TERMINAL.has(job.status)) { job.status = 'completed'; job.endedAt = new Date().toISOString(); }
+  if (job.kind === 'agent' && !job.runKey) {
+    const ev = job.events.find((e) => e.block === 'Compose Outputs' && /^[a-z0-9-]+-\d{14}$/.test(String(e.text).replace(/"/g, '')));
+    if (ev) job.runKey = String(ev.text).replace(/"/g, '');
+  }
 }
 
 function finishJob(job, d) {
@@ -327,6 +415,15 @@ const routes = [
   ['GET', /^\/api\/fires\/catalog$/, async () => fireCatalog()],
   ['GET', /^\/api\/fires\/live$/, async () => liveFires()],
   ['GET', /^\/api\/perimeter$/, async (req) => { const u = new URL(req.url, 'http://x'); return perimeter(u.searchParams.get('fire'), u.searchParams.get('state'), u.searchParams.get('year')); }],
+  // Live feed of a streaming run: everything Sim has pushed since `from`.
+  ['GET', /^\/api\/runs\/([\w-]+)\/events$/, async (req, m) => {
+    const job = jobs.get(m[1]); if (!job) throw httpErr(404, 'unknown job');
+    const from = Number(new URL(req.url, 'http://x').searchParams.get('from') || 0);
+    const evs = job.events || [];
+    // the last event may still be growing (thinking/text deltas), so always resend it
+    const start = Math.max(0, Math.min(from, evs.length - 1));
+    return { status: job.status, runKey: job.runKey, error: job.error, startedAt: job.startedAt, endedAt: job.endedAt || null, events: evs.slice(start) };
+  }],
   ['GET', /^\/api\/live\/([\w-]+)$/, async (req, m) => {
     // Block-by-block progress for a running job, when Sim exposes spans mid-run.
     const job = jobs.get(m[1]); if (!job || !job.runId) return { stages: [] };

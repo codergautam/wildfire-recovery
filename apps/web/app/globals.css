@@ -13,3 +13,5 @@ html { --font-p3d: var(--font-bricolage), "Bricolage Grotesque Variable", ui-san
 /* calmer, professional take on the sticker kit: dark lid, straight stickers, a quiet edge instead of the white kiss-cut */
 html.dark { --p3d-cut: #3a3e46; }
 * { --p3d-tilt: 0deg !important; }
+
+@keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }

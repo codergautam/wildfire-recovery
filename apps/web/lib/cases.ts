@@ -41,24 +41,28 @@ export function liveCase(f: { name: string; lat: number; lon: number; acres: num
   return { id: `${f.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${year}`, fire: f.name, name: `${name} Fire`, place: "", lat: f.lat, lon: f.lon, year, live: { acres: f.acres, contained: f.contained } };
 }
 
-/** The Sim workflow's blocks in run order, with typical seconds (from a real run) and what each does. */
+/** The Sim workflow's blocks in run order, with typical seconds (measured on a real 500-building Sim run) and what each does. */
 export const SIM_BLOCKS: { name: string; kind: "Claude" | "Code" | "Table"; s: number; does: string }[] = [
-  { name: "Load Lessons", kind: "Table", s: 0.1, does: "Reads what it learned from past fires" },
-  { name: "Ingest Case Data", kind: "Code", s: 17, does: "Pulls CAL FIRE, NIFC, census and OpenStreetMap data" },
-  { name: "Check Inputs", kind: "Code", s: 0.1, does: "Tests the data for known problems" },
-  { name: "Repair Plan 1", kind: "Claude", s: 7, does: "Claude diagnoses what's wrong and picks fixes" },
-  { name: "Fix and Recheck 1", kind: "Code", s: 0.1, does: "Applies the fixes, checks again" },
-  { name: "Repair Plan 2", kind: "Claude", s: 5, does: "Claude reviews anything still broken" },
-  { name: "Fix and Recheck 2", kind: "Code", s: 0.1, does: "Second round of fixes" },
-  { name: "Assess Damage", kind: "Code", s: 0.1, does: "Scores every building's damage risk" },
+  { name: "Load Lessons", kind: "Table", s: 0.8, does: "Reads what it learned from past fires" },
+  { name: "Ingest Case Data", kind: "Code", s: 42, does: "Pulls CAL FIRE, NIFC, census and OpenStreetMap data" },
+  { name: "Check Inputs", kind: "Code", s: 0.2, does: "Tests the data for known problems" },
+  { name: "Repair Plan 1", kind: "Claude", s: 3, does: "Claude diagnoses what's wrong and picks fixes" },
+  { name: "Fix and Recheck 1", kind: "Code", s: 0.2, does: "Applies the fixes, checks again" },
+  { name: "Repair Plan 2", kind: "Claude", s: 3.5, does: "Claude reviews anything still broken" },
+  { name: "Fix and Recheck 2", kind: "Code", s: 0.2, does: "Second round of fixes" },
+  { name: "Assess Damage", kind: "Code", s: 0.2, does: "Scores every building's damage risk" },
   { name: "Critic Review", kind: "Claude", s: 9, does: "Claude checks its own numbers" },
-  { name: "Revise and Recheck", kind: "Code", s: 0.1, does: "Applies the critic's corrections" },
-  { name: "Write Briefing", kind: "Claude", s: 29, does: "Claude writes the brief, field tasks and texts" },
-  { name: "Geocode FEMA Candidates", kind: "Code", s: 21, does: "Finds addresses for FEMA forms" },
+  { name: "Revise and Recheck", kind: "Code", s: 0.2, does: "Applies the critic's corrections" },
+  { name: "Write Briefing", kind: "Claude", s: 28, does: "Claude writes the brief, field tasks and texts" },
+  { name: "Geocode FEMA Candidates", kind: "Code", s: 22, does: "Finds addresses for FEMA forms" },
+  { name: "Compose Outputs", kind: "Code", s: 0.2, does: "Assembles the plan" },
+  { name: "Write Run Log", kind: "Table", s: 0.3, does: "Logs every check and fix to a Sim table" },
   { name: "Write Case Result", kind: "Table", s: 0.3, does: "Saves the run to Sim tables" },
-  { name: "Render PDFs", kind: "Code", s: 7, does: "Renders the plan as PDFs" },
+  { name: "Render PDFs", kind: "Code", s: 11, does: "Renders the plan as PDFs" },
+  { name: "Build Tracker Rows", kind: "Code", s: 0.1, does: "Turns tasks and FEMA sites into tracker rows" },
   { name: "Write Field Tracker", kind: "Table", s: 0.3, does: "Logs every task and FEMA site for field crews" },
-  { name: "Render Field Map", kind: "Code", s: 1.5, does: "Draws the interactive field map" },
+  { name: "Render Field Map", kind: "Code", s: 0.6, does: "Draws the interactive field map" },
+  { name: "List Output Files", kind: "Code", s: 0.1, does: "Collects the files it produced" },
 ];
 
 /** Ways to break the input data before the agent sees it (sent as inject_defect). */
