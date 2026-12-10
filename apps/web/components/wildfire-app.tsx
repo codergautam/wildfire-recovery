@@ -66,9 +66,9 @@ export function WildfireApp() {
     <main className="relative h-dvh w-full">
       {showMap ? (
         <ResultMap chosen={chosen!} rings={rings} result={step === "result" ? result : null} />
-      ) : chosen || step === "learn" ? (
+      ) : (
         <GlobeStage chosen={chosen} setChosen={setChosen} step={step} />
-      ) : null}
+      )}
 
       <header className="hud fixed top-0 right-0 left-0 flex items-center gap-4 bg-gradient-to-b from-black/70 to-transparent px-6 pt-5 pb-10">
         <button className="cursor-pointer text-left" onClick={restart}>
@@ -144,8 +144,9 @@ function SearchStart({ onPick }: { onPick: (c: FireCase) => void }) {
   React.useEffect(() => setHi(0), [q]);
 
   return (
-    <section className="hud fixed inset-0 flex items-start justify-center px-6 pt-[18vh]">
-      <div className="flex w-full max-w-2xl flex-col gap-6">
+    // the globe of fires stays clickable around the search box
+    <section className="hud pointer-events-none fixed inset-0 flex items-start justify-start px-6 pt-[14vh] md:px-10" style={{ pointerEvents: "none" }}>
+      <div className="pointer-events-auto flex w-full max-w-xl flex-col gap-6 drop-shadow-[0_2px_12px_rgba(0,0,0,0.6)]">
         <div>
           <h1 className="text-5xl font-extrabold tracking-tight">Pick a California fire</h1>
           <p className="mt-3 text-lg text-on-lid-soft">
@@ -178,9 +179,6 @@ function SearchStart({ onPick }: { onPick: (c: FireCase) => void }) {
                     >
                       <span className="truncate text-lg font-bold">
                         {c.name} <span className="font-medium text-on-lid-soft">{c.year}{c.place ? ` · ${c.place}` : ""}</span>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2 text-base tabular-nums text-on-lid-soft">
-                        null
                       </span>
                     </button>
                   </li>
@@ -223,7 +221,7 @@ function GlobeStage({ chosen, setChosen, step }: { chosen: FireCase | null; setC
 
   return (
     <>
-      <Globe shift={chosen && step === "pick" ? -200 : 0} fires={fires} focus={focus} focusDistance={dist} selectedId={chosen?.id} onPick={(f) => pick(f.id)} onHover={(f, x, y) => setHover(f ? { f, x, y } : null)} labelRefs={labels} />
+      <Globe shift={step !== "pick" ? 0 : chosen ? -200 : 300} fires={fires} focus={focus} focusDistance={dist} selectedId={chosen?.id} onPick={(f) => pick(f.id)} onHover={(f, x, y) => setHover(f ? { f, x, y } : null)} labelRefs={labels} />
       <div className="hud fixed inset-0" style={{ pointerEvents: "none" }}>
         {chosen && step === "pick" && (
           <div ref={(el) => void (labels.current[chosen.id] = el)} className="absolute top-0 left-0" style={{ opacity: 0 }}>
