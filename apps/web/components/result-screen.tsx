@@ -3,7 +3,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { Badge, Button, Card, Progress, Spinner, Tabs, TabsList, TabsTrigger, TabsContent, cn } from "@pixel3d/ui";
 import type { FireCase } from "@/lib/cases";
-import { api, cellsOf, problemsOf, type ResultRow } from "@/lib/api";
+import { api, runWorkflow, cellsOf, problemsOf, type ResultRow } from "@/lib/api";
 import type { MapCell } from "./burn-map";
 
 /* ---------------------------------------------------------------- data from the Sim run */
@@ -24,7 +24,6 @@ interface Trace {
 interface LogRow { stage: string; check: string; status: string; detail: unknown }
 interface Lesson { lesson_id: string; kind: string; rule: string; source_case: string; active?: boolean | string }
 interface Score { f1?: number; precision?: number; recall?: number; accuracy?: number; n?: number; actual_damaged?: number; predicted_damaged?: number }
-interface Job { id: string; status: string; error?: string }
 type Summary = NonNullable<ResultRow["summary"]> & { sources?: Record<string, string>; critic_verdict?: string; weights_source?: string };
 
 function useRunData(runKey: string) {
@@ -399,13 +398,7 @@ function MemoryCard({ title, row, fire, onGraded, highlight }: { title: string; 
     try {
       const body: Record<string, string> = { run_key: row.run_key };
       if (fire.structures_url) body.truth_url = fire.structures_url;
-      const j = await api<Job>("/api/review", { method: "POST", body: JSON.stringify(body) });
-      for (let i = 0; i < 120; i++) {
-        await new Promise((r) => setTimeout(r, 3000));
-        const st = await api<Job>(`/api/runs/${j.id}`);
-        if (st.status === "failed" || st.status === "cancelled") throw new Error(st.error || "Grading stopped.");
-        if (st.status === "completed") break;
-      }
+      await runWorkflow("/api/review", body);
       onGraded();
     } catch (e) { setErr((e as Error).message); } finally { setGrading(false); }
   }, [row, fire, grading, onGraded]);

@@ -69,3 +69,34 @@ export function cellsOf(r: ResultRow): MapCell[] {
   }
   return out;
 }
+
+// One connection carries the entire run, including the final result identifier.
+export async function runWorkflow<T>(path: "/api/runs" | "/api/review", body: unknown, onEvents?: (events: T[]) => void) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/x-ndjson" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok || !response.body) {
+    const detail = await response.json().catch(() => null);
+    throw new Error(detail?.error || "Could not start the analysis.");
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = "";
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error("The connection closed before the analysis finished.");
+      const lines = (pending + value).split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) {
+        const update = JSON.parse(line);
+        if (update.events?.length) onEvents?.(update.events);
+        if (update.status === "failed" || update.status === "cancelled") throw new Error(update.error || "Analysis stopped.");
+        if (update.status === "completed") return update.runKey as string | null;
+      }
+    }
+  } finally {
+    await reader.cancel();
+  }
+}

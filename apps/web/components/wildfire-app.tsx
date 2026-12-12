@@ -10,13 +10,12 @@ import type { MapCell } from "./burn-map";
 import { EarthMap, type Shot } from "./earth-map";
 import { ResultScreen } from "./result-screen";
 import { BREAKS, CASES, PROBLEM_WORDS, SIM_BLOCKS, caseOverrides, catalogCase, liveCase, type CatalogFire, type FireCase } from "@/lib/cases";
-import { api, cellsOf, f1, fixedCount, knewCount, lessonCount, problemsOf, type ResultRow } from "@/lib/api";
+import { api, runWorkflow, cellsOf, f1, fixedCount, knewCount, lessonCount, problemsOf, type ResultRow } from "@/lib/api";
 
 type Step = "pick" | "run" | "result" | "learn";
 const CALIFORNIA = { lat: 37.3, lon: -119.6 };
 
 interface LiveFire { name: string; acres: number | null; contained: number | null; state: string; lat: number; lon: number }
-interface Job { id: string; status: string; runKey?: string; error?: string; startedAt: string }
 interface RunReq { fire: FireCase; defects: string[] }
 
 /** The app's one surface: a dark, straight panel. */
@@ -146,7 +145,7 @@ function SearchStart({ onPick }: { onPick: (c: FireCase) => void }) {
         <div>
           <h1 className="text-5xl font-extrabold tracking-tight">Pick a California fire</h1>
           <p className="mt-3 text-lg text-on-lid-soft">
-            {err ? "Couldn't reach CAL FIRE. Try again." : "Pick a fire and our Sim workflow pulls the public data, fixes problems, and writes the response plan."}
+            {err ? "Couldn't load the fire list. Refresh to try again." : "Pick a fire and our Sim workflow pulls the public data, fixes problems, and writes the response plan."}
           </p>
         </div>
         <div className="flex flex-col gap-3">
@@ -295,15 +294,12 @@ function PickCard({
 
 /* ---------------------------------------------------------------- step 2: the Sim workflow runs */
 
-const startedRuns = new WeakMap<RunReq, Promise<Job>>();
 const SIM_URL = "https://www.sim.ai/workspace/5b28bdca-7281-4829-8cb7-5d8c01ddea0b/w/e7d0e221-b0e9-4258-a373-79e466b0998a";
 const TOTAL_S = SIM_BLOCKS.reduce((s, b) => s + b.s, 0);
 
 interface LiveEvent { seq: number; at: number; v: number; kind: "started" | "output" | "thinking" | "text" | "tool" | "done" | "error"; block?: string; blockType?: string; text?: string }
-interface LiveFeed { status: string; runKey?: string | null; error?: string | null; startedAt: string; endedAt?: string | null; events: LiveEvent[] }
 
 function RunPanel({ req, onDone, onCancel, onBuildings }: { req: RunReq; onDone: (r: ResultRow) => void; onCancel: () => void; onBuildings?: (b: [number, number, number][]) => void }) {
-  const [job, setJob] = React.useState<Job | null>(null);
   const [err, setErr] = React.useState<string | null>(null);
   const [events, setEvents] = React.useState<LiveEvent[]>([]);
   const [now, setNow] = React.useState(Date.now());
@@ -315,44 +311,22 @@ function RunPanel({ req, onDone, onCancel, onBuildings }: { req: RunReq; onDone:
     let alive = true;
     started.current = Date.now();
     const body = { case_id: req.fire.id, inject_defect: req.defects, max_structures: 500, use_lessons: true, case_overrides: caseOverrides(req.fire) };
-    // one POST per request object, even when React runs this effect twice in dev
-    let p = startedRuns.get(req);
-    if (!p) { p = api<Job>("/api/runs", { method: "POST", body: JSON.stringify(body) }); startedRuns.set(req, p); }
-    p.then((j) => alive && setJob(j)).catch((e) => alive && setErr(e.message));
-    return () => void (alive = false);
-  }, [req]);
-
-  // the live feed: everything Sim has pushed so far, polled fast enough to feel instant
-  React.useEffect(() => {
-    if (!job) return;
-    let alive = true, timer: ReturnType<typeof setTimeout>;
-    let have: LiveEvent[] = [];
-    started.current = new Date(job.startedAt).getTime();
-    const tick = async () => {
+    // Defer until after React's development-only effect cleanup to avoid duplicate runs.
+    queueMicrotask(async () => {
+      if (!alive) return;
       try {
-        const f = await api<LiveFeed>(`/api/runs/${job.id}/events?from=${Math.max(0, have.length - 1)}`);
-        if (!alive) return;
-        if (f.events.length) {
-          const first = f.events[0].seq;
-          have = [...have.slice(0, first), ...f.events];
-          setEvents(have);
-        }
-        if (f.status === "failed" || f.status === "cancelled") return setErr(f.error || "The run stopped.");
-        if (f.status === "completed") {
-          const s = await api<Job>(`/api/runs/${job.id}`);
-          if (s.runKey) {
-            const r = await api<ResultRow>(`/api/results/${s.runKey}`);
-            // let the last step land on screen before the camera moves on
-            setTimeout(() => alive && done.current(r), 1400);
-            return;
-          }
-        }
-      } catch { /* keep polling */ }
-      if (alive) timer = setTimeout(tick, 600);
-    };
-    tick();
-    return () => { alive = false; clearTimeout(timer); };
-  }, [job]);
+        const key = await runWorkflow<LiveEvent>("/api/runs", body, (batch) => {
+          if (alive) setEvents(previous => [...previous.slice(0, batch[0].seq), ...batch]);
+        });
+        if (!key) throw new Error("The analysis finished without a saved result.");
+        const result = await api<ResultRow>(`/api/results/${key}`);
+        setTimeout(() => alive && done.current(result), 1400);
+      } catch (error) {
+        if (alive) setErr((error as Error).message);
+      }
+    });
+    return () => { alive = false; };
+  }, [req]);
 
   React.useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 200);
@@ -776,12 +750,7 @@ function LearnPanel({ current, fire, onRestart }: { current: ResultRow | null; f
     setReviewing(true);
     try {
       const truth = fire?.structures_url ? { truth_url: fire.structures_url } : {};
-      const j = await api<Job>("/api/review", { method: "POST", body: JSON.stringify({ run_key: current.run_key, ...truth }) });
-      for (let i = 0; i < 120; i++) {
-        await new Promise((r) => setTimeout(r, 3000));
-        const s = await api<Job>(`/api/runs/${j.id}`);
-        if (["completed", "failed", "cancelled"].includes(s.status)) break;
-      }
+      await runWorkflow("/api/review", { run_key: current.run_key, ...truth });
       load();
     } finally {
       setReviewing(false);

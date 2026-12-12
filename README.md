@@ -1,112 +1,37 @@
 # California Wildfire Recovery
 
-**An autonomous recovery agent for California wildfires, built as a [Sim](https://www.sim.ai) workflow with Claude.**
-Built for the Anthropic x Sim hackathon by Prathyek Poojary, Gautam Anand, Devesh Aggarwal and Suhurrith Adhikari.
+Which neighborhoods might need help first after a wildfire? California Wildfire Recovery brings building inspections, fire boundaries and nearby community services together on one map. Choose a fire to explore the damage estimates and see a draft recovery plan.
 
-Pick any CAL FIRE fire. The Sim workflow pulls the public data, finds and fixes problems in it, estimates
-damage building by building, ranks which blocks need help first, and writes the response plan: FEMA
-forms, field tasks, SMS alerts and a field map. Every graded run teaches the next one.
+**[Explore California wildfires](https://wildfire-recovery-five.vercel.app/)**
 
-**Live:** https://wildfire-recovery-five.vercel.app
+![Search for a California wildfire by name, county or year](docs/screenshots/search.jpg)
 
-![Search any California fire](docs/screenshots/search.jpg)
+## Explore a fire
 
-## What it does
+1. **Find a fire.** Search by name, county or year. Try the Eaton Fire in Los Angeles County in 2025. Analysis is available for fires with published CAL FIRE building inspections.
+2. **Follow the analysis.** Watch the map as the tool checks for missing information, mismatched names and misplaced buildings. A typical run takes about two minutes.
+3. **Review the plan.** See which areas the tool prioritizes for searches and power restoration. Open the draft field assignments, damage assessment forms and text alerts.
 
-1. **Gathers public data.** CAL FIRE damage inspections, the NIFC fire perimeter, census tracts,
-   schools, hospitals and care homes from OpenStreetMap, and NWS weather.
-2. **Checks the data and fixes it.** Claude reviews the inputs, finds problems (wrong coordinates,
-   missing fields, mismatched names), and repairs them or flags them before going on.
-3. **Estimates damage.** Every building is scored inside the burn area.
-4. **Ranks priorities.** Blocks are ordered for search first and power first, weighted by who lives there.
-5. **Writes the plan.** Official-format PDFs, ICS 204 field tasks, FEMA PDA sites, SMS text and an
-   interactive field map.
+| Recovery plan | How the tool reached its conclusions |
+| --- | --- |
+| ![Draft recovery documents available for review](docs/screenshots/plan.jpg) | ![Steps in the analysis and the checks performed along the way](docs/screenshots/how-it-worked.jpg) |
 
-The whole run takes about two minutes, and every step is shown live on the map as Sim finishes it.
+## Read the field map
 
-| The plan | How it worked |
-|---|---|
-| ![Plan tab with PDFs](docs/screenshots/plan.jpg) | ![Each step the Sim workflow ran](docs/screenshots/how-it-worked.jpg) |
+Zoom in to compare estimated building damage with the fire boundary. Nearby schools, hospitals and care homes provide context for the suggested priorities. Select an area to explore the work assigned there.
 
-## It learns
+![Field map showing buildings, priority areas and nearby facilities](docs/screenshots/field-map.jpg)
 
-A second Sim workflow, the **Case Reviewer**, grades a run against CAL FIRE's real inspection results
-and writes lessons to a Sim table. The next run loads those lessons first, so it knows about problems
-in advance instead of finding them the hard way. The Score tab compares the same fire run with and
-without memory.
+## How accurate are the estimates?
 
-![Score with and without memory](docs/screenshots/score.jpg)
+The tool compares its estimates with CAL FIRE inspection records. The **Score** tab lets you compare analyses of the same fire with and without lessons from earlier runs. Those lessons can help the tool recognize recurring data problems.
 
-## Field map
+![Comparison of two analyses of the same fire](docs/screenshots/score.jpg)
 
-Each run produces a 2D field map for crews: estimated damage per structure, the fire perimeter,
-priority cells, critical facilities, FEMA PDA sites and live task status from the field tracker.
+This project is a demonstration. Estimates can be wrong, and draft plans and alerts have no official standing. For current incidents and evacuation information, follow [CAL FIRE](https://www.fire.ca.gov/incidents) and local authorities.
 
-![Field map](docs/screenshots/field-map.jpg)
+## Data and team
 
-## Run it locally
+The project uses public data from CAL FIRE, the National Interagency Fire Center, the U.S. Census Bureau, OpenStreetMap and the National Weather Service.
 
-Needs **Node 22+** and **pnpm** (`corepack enable` gives you pnpm if you don't have it).
-
-```bash
-pnpm install
-pnpm dev
-```
-
-Open **http://localhost:3002**. `pnpm dev` starts both parts:
-
-| Part | What it is | Port |
-|---|---|---|
-| `apps/web` | Next.js app: search, satellite globe, burn map, results | 3002 |
-| `apps/server` | Small Node backend that talks to Sim | 4318 |
-
-The web app proxies `/api/*` to the backend, so the Sim API key never reaches the browser.
-
-## Deploying
-
-The web app deploys to Vercel with `apps/web` as the root directory. The backend keeps the Sim key,
-so it runs on its own machine and is exposed to Vercel through a Cloudflare tunnel. Set
-`WILDFIRE_API` on Vercel to the backend's public URL. `.vercelignore` keeps `apps/server` and all
-`.env` files out of the upload.
-
-## Configuration
-
-`apps/server/.env` is committed with a working key so the repo runs as-is.
-**This repo must stay private.** The key is a personal, full-access Sim key: anyone with it can run
-workflows on that account. Rotate it in Sim (Settings → Sim API keys) after the hackathon.
-
-| Variable | What it is |
-|---|---|
-| `SIM_API_KEY` | Sim API key with access to the team workspace |
-| `SIM_RUN_SOURCE` | `draft` runs the saved workflow (no deploy needed). `deployment` uses async runs and needs both workflows deployed |
-| `SIM_WORKSPACE_ID`, `SIM_AGENT_WORKFLOW_ID`, `SIM_REVIEWER_WORKFLOW_ID`, `SIM_TABLE_*` | The team's Sim workspace, workflows and tables |
-| `PORT` | Backend port (4318). If you change it, set `WILDFIRE_API=http://localhost:<port>` for the web app |
-
-## Repo layout
-
-```
-apps/web       Next.js 16 app (React 19, MapLibre satellite globe, three.js)
-apps/server    server.mjs: zero-dependency Node proxy to the Sim API
-packages/ui    @pixel3d/ui: the sticker / pixel-art component library the UI is built on
-pipeline       Non-Sim code the workflow runs: PDF renderer, field map builder, sample data
-```
-
-See [`pipeline/README.md`](pipeline/README.md) for the renderer and map code, and
-[`pipeline/docs/JUDGE_GUIDE.md`](pipeline/docs/JUDGE_GUIDE.md) for running the workflow in Sim.
-
-## Backend routes
-
-- **Runs:** `POST /api/runs` starts the agent (`{case_id, inject_defect[], max_structures, use_lessons}`).
-  `GET /api/runs/:id` polls it, and `GET /api/live/:id` reports block-by-block progress.
-- **Grading:** `POST /api/review {run_key}` runs the reviewer, which scores a run against CAL FIRE
-  inspections and writes lessons.
-- **Results:**
-  - `GET /api/results` and `GET /api/results/:runKey` return run results.
-  - `GET /api/runlog/:runKey` and `GET /api/lessons` return the run log and lessons.
-  - `GET /api/trace/:runKey` returns the brief, SMS, tasks, FEMA forms and output files.
-  - `GET /api/tracker/:runKey` returns field tracker rows (ICS 204 tasks and FEMA PDA sites).
-- **Maps and files:** `GET /api/fires/catalog` lists every CAL FIRE fire.
-  `GET /api/perimeter?fire=&state=&year=` returns a perimeter, and `GET /api/files/:runId/:fileId`
-  downloads a PDF, CSV, GeoJSON or the field map.
-
-A run takes about 2 minutes and writes rows to the team's shared Sim tables.
+Prathyek Poojary, Gautam Anand, Devesh Aggarwal and Suhurrith Adhikari built California Wildfire Recovery with [Sim](https://www.sim.ai) and Claude for the Anthropic x Sim hackathon.
