@@ -1,7 +1,7 @@
 # California Wildfire Recovery
 
 **An autonomous recovery agent for California wildfires, built as a [Sim](https://www.sim.ai) workflow with Claude.**
-Built for the Sim x Anthropic hackathon.
+Built for the Anthropic x Sim hackathon by Prathyek Poojary, Gautam Anand, Devesh Aggarwal and Suhurrith Adhikari.
 
 Pick any CAL FIRE fire. The Sim workflow pulls the public data, finds and fixes problems in it, estimates
 damage building by building, ranks which blocks need help first, and writes the response plan: FEMA
