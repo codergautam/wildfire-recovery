@@ -1,5 +1,7 @@
 # California Wildfire Recovery
 
+🥈 Won 2nd place overall at the Anthropic x Sim Hackathon (Dec 2026).
+
 Which neighborhoods might need help first after a wildfire? California Wildfire Recovery brings building inspections, fire boundaries and nearby community services together on one map. Choose a fire to explore the damage estimates and see a draft recovery plan.
 
 **[Explore California wildfires](https://wildfire-recovery-five.vercel.app/)**
